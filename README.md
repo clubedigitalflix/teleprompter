@@ -7,7 +7,7 @@ o texto fica salvo no próprio aparelho e o vídeo é gravado localmente.
 ## O que ele faz
 
 - Vários roteiros salvos (abas), com contagem de palavras e tempo estimado de fala
-- Texto rolando por cima da câmera, logo abaixo da lente
+- Texto rolando por cima da câmera, logo abaixo da lente, começando algumas linhas abaixo do topo (dá tempo de se posicionar)
 - Toque no texto para pausar/continuar; arraste para voltar ou avançar
 - Botões rápidos de velocidade e tamanho de letra durante a leitura
 - Ajustes: velocidade, letra, espaço entre linhas, escurecimento do fundo, altura da área do texto,
@@ -39,7 +39,7 @@ o texto fica salvo no próprio aparelho e o vídeo é gravado localmente.
 
 A câmera só funciona em `https://` — o GitHub Pages já entrega assim.
 
-Ao publicar mudanças, aumente a versão em `sw.js` (`teleprompter-v6` → `v7`, e assim por diante) para os
+Ao publicar mudanças, aumente a versão em `sw.js` (`teleprompter-v7` → `v8`, e assim por diante) para os
 celulares pegarem a versão nova.
 
 ## Arquivos

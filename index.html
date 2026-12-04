@@ -22,7 +22,7 @@
   --bg:#0d0e10;--card:#16181c;--card2:#1d2026;--ink:#f3f4f1;--mute:#9a9ea6;--line:rgba(255,255,255,.12);
   --accent:#5eead4;--red:#ff453a;
   --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);
-  --font:34px;--op:.5;--ph:40;--align:left;--lh:1.4;--mx:1;
+  --font:34px;--lead:4;--op:.5;--ph:40;--align:left;--lh:1.4;--mx:1;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 Lexend,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
@@ -73,7 +73,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .textonly #dock{background:linear-gradient(to top,#000 40%,transparent)}
 #panel{position:absolute;left:0;right:0;top:0;height:calc(var(--ph) * 1dvh);background:rgba(0,0,0,var(--op));padding:6px 22px 0 26px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
 #vp{position:relative;height:100%;overflow:hidden;-webkit-mask-image:linear-gradient(#000 78%,transparent);mask-image:linear-gradient(#000 78%,transparent)}
-#scroller{font-size:var(--font);line-height:var(--lh);font-weight:600;white-space:pre-wrap;overflow-wrap:break-word;text-align:var(--align);text-shadow:0 1px 3px rgba(0,0,0,.9);will-change:transform}
+#scroller{padding-top:max(0px,min(calc(var(--font) * var(--lh) * var(--lead)),calc(var(--ph) * 1dvh - 6px - var(--font) * var(--lh) * 2.5)));font-size:var(--font);line-height:var(--lh);font-weight:600;white-space:pre-wrap;overflow-wrap:break-word;text-align:var(--align);text-shadow:0 1px 3px rgba(0,0,0,.9);will-change:transform}
 .cue{position:absolute;left:8px;top:calc(6px + var(--font) * var(--lh) / 2 - 7px);border:7px solid transparent;border-left:10px solid var(--accent);border-right:0;pointer-events:none}
 .mirrortext .cue{left:auto;right:8px;border-left:0;border-right:10px solid var(--accent)}
 #prog{position:absolute;left:0;top:0;height:3px;background:var(--accent);width:0;pointer-events:none;opacity:.85}
@@ -186,6 +186,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
       <div class="rng"><label for="rLh">Espaço entre linhas</label><output id="oLh"></output><input type="range" id="rLh" min="110" max="200" step="10"></div>
       <div class="rng"><label for="rOp">Escurecer fundo do texto</label><output id="oOp"></output><input type="range" id="rOp" min="0" max="100" step="5"></div>
       <div class="rng"><label for="rH">Altura da área do texto</label><output id="oH"></output><input type="range" id="rH" min="20" max="80" step="5"></div>
+      <div class="seg" data-k="lead"><span>Espaço antes do texto</span><button data-v="0">Nenhum</button><button data-v="2">2 linhas</button><button data-v="4">4 linhas</button><button data-v="6">6 linhas</button></div>
       <div class="seg" data-k="align"><span>Alinhamento</span><button data-v="left">Esquerda</button><button data-v="center">Centro</button></div>
       <div class="seg" data-k="mirrorText"><span>Espelhar texto</span><button data-v="no">Não</button><button data-v="yes">Sim (vidro)</button></div>
       <div class="seg" data-k="countdown"><span>Contagem</span><button data-v="0">Não</button><button data-v="3">3 s</button><button data-v="5">5 s</button></div>
@@ -234,7 +235,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('tpx.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('tpx.' + k, JSON.stringify(v)); } catch (e) {} }
 };
-const DEF = { speed: 5, font: 36, lh: 140, opacity: 50, height: 40, align: 'left', mirrorText: 'no', countdown: '3', fit: 'contain', frame: 'tall', facing: 'user' };
+const DEF = { speed: 5, font: 36, lh: 140, opacity: 50, height: 40, align: 'left', mirrorText: 'no', countdown: '3', lead: '4', fit: 'contain', frame: 'tall', facing: 'user' };
 const S = Object.assign({}, DEF, store.get('settings', {}));
 // v2: câmera ampla por padrão (antes a imagem vinha cortada e parecia perto demais)
 // v3: grava em 9:16 recortando o sensor inteiro (o 9:16 mais aberto possível)
@@ -318,6 +319,7 @@ function applyS() {
   root.style.setProperty('--op', S.opacity / 100);
   root.style.setProperty('--ph', S.height);
   root.style.setProperty('--align', S.align);
+  root.style.setProperty('--lead', S.lead);
   el.prompter.classList.toggle('mirrortext', S.mirrorText === 'yes');
   for (const v of [el.cam, el.camc]) { v.classList.toggle('contain', S.fit === 'contain'); v.classList.toggle('mirror', S.facing === 'user'); }
   for (const [k, o, f] of RANGES) { $('#r' + k).value = S[o]; $('#o' + k).textContent = f(S[o]); }
@@ -335,6 +337,7 @@ for (const g of document.querySelectorAll('.seg')) g.addEventListener('click', e
   const camKey = k === 'frame' || k === 'facing';
   if (camKey && recState !== 'idle') { toast('Pare a gravação antes de trocar a câmera.'); return; }
   S[k] = v; applyS();
+  if (k === 'lead') { off = 0; clampOff(); }
   if (k === 'frame') setupCrop(); // mesmo sensor, só muda o recorte
   else if (camKey && !textOnly) startCamera();
 });
