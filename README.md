@@ -1,0 +1,52 @@
+# Teleprompter
+
+Teleprompter com câmera que roda direto no navegador do celular ou do computador.
+Cole o roteiro, abra a câmera, grave lendo e salve o vídeo. Nada é enviado para servidor:
+o texto fica salvo no próprio aparelho e o vídeo é gravado localmente.
+
+## O que ele faz
+
+- Vários roteiros salvos (abas), com contagem de palavras e tempo estimado de fala
+- Texto rolando por cima da câmera, logo abaixo da lente
+- Toque no texto para pausar/continuar; arraste para voltar ou avançar
+- Botões rápidos de velocidade e tamanho de letra durante a leitura
+- Ajustes: velocidade, letra, espaço entre linhas, escurecimento do fundo, altura da área do texto,
+  alinhamento, espelhar texto (para usar com vidro de teleprompter), contagem regressiva,
+  imagem preencher/inteira, qualidade 720p/1080p, câmera da frente/trás
+- Modo "Só texto" (sem câmera), para ensaiar ou usar com outra câmera
+- Gravação com contagem regressiva, cronômetro e tela de revisão
+- Salvar (download) ou compartilhar o vídeo (no iPhone vai para o app Fotos)
+- Funciona como app instalado (PWA) e abre sem internet depois do primeiro acesso
+
+### Atalhos de teclado (PC ou controle Bluetooth)
+
+| Tecla | Ação |
+|---|---|
+| Espaço / Enter | Rolar / pausar |
+| ↑ ↓ / PageUp PageDown | Voltar / avançar |
+| ← → / − + | Velocidade |
+| Home | Voltar ao início |
+| R | Gravar / parar |
+| Esc | Fechar ajustes / voltar ao texto |
+
+## Publicar no GitHub Pages
+
+1. Crie um repositório novo no GitHub (ex.: `teleprompter-2`).
+2. Envie todos os arquivos desta pasta para a raiz do repositório.
+3. No repositório: **Settings → Pages → Build and deployment → Source: Deploy from a branch**,
+   branch `main`, pasta `/ (root)`, e salve.
+4. Em 1–2 minutos o app fica em `https://SEU-USUARIO.github.io/NOME-DO-REPOSITORIO/`.
+
+A câmera só funciona em `https://` — o GitHub Pages já entrega assim.
+
+Ao publicar mudanças, aumente a versão em `sw.js` (`teleprompter-v1` → `v2`) para os
+celulares pegarem a versão nova.
+
+## Arquivos
+
+| Arquivo | Para quê |
+|---|---|
+| `index.html` | O app inteiro (HTML, CSS e JavaScript) |
+| `manifest.webmanifest` | Nome, cores e ícones para instalar como app |
+| `sw.js` | Cache para abrir sem internet |
+| `icon.svg`, `icon-*.png` | Ícones |
