@@ -66,10 +66,10 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .textonly #cam{display:none}
 .textonly #panel{height:100%!important;background:#000}
 .textonly #dock{background:linear-gradient(to top,#000 40%,transparent)}
-#panel{position:absolute;left:0;right:0;top:0;height:calc(var(--ph) * 1dvh);background:rgba(0,0,0,var(--op));padding:calc(var(--st) + 10px) 22px 0 26px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+#panel{position:absolute;left:0;right:0;top:0;height:calc(var(--ph) * 1dvh);background:rgba(0,0,0,var(--op));padding:6px 22px 0 26px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
 #vp{position:relative;height:100%;overflow:hidden;-webkit-mask-image:linear-gradient(#000 78%,transparent);mask-image:linear-gradient(#000 78%,transparent)}
 #scroller{font-size:var(--font);line-height:var(--lh);font-weight:600;white-space:pre-wrap;overflow-wrap:break-word;text-align:var(--align);text-shadow:0 1px 3px rgba(0,0,0,.9);will-change:transform}
-.cue{position:absolute;left:8px;top:calc(var(--st) + 10px + var(--font) * var(--lh) / 2 - 7px);border:7px solid transparent;border-left:10px solid var(--accent);border-right:0;pointer-events:none}
+.cue{position:absolute;left:8px;top:calc(6px + var(--font) * var(--lh) / 2 - 7px);border:7px solid transparent;border-left:10px solid var(--accent);border-right:0;pointer-events:none}
 .mirrortext .cue{left:auto;right:8px;border-left:0;border-right:10px solid var(--accent)}
 #prog{position:absolute;left:0;top:0;height:3px;background:var(--accent);width:0;pointer-events:none;opacity:.85}
 #cd{position:absolute;left:50%;top:58%;transform:translate(-50%,-50%);font-size:150px;font-weight:700;line-height:1;text-shadow:0 4px 30px rgba(0,0,0,.7);pointer-events:none}
@@ -209,6 +209,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 <div id="modal" class="modal" hidden><div class="mcard" role="dialog" aria-modal="true"><p id="mMsg"></p><div class="row2"><button id="mNo" class="btn ghost">Cancelar</button><button id="mYes" class="btn danger">Descartar</button></div></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
+<script src="mp4fix.js"></script>
 <script>
 (() => {
 'use strict';
@@ -481,10 +482,12 @@ function stopRec() {
   setPlay(false); rec.stop(); setRecUI('idle');
 }
 const shareOK = () => { try { return !!(clip && navigator.canShare && navigator.share && navigator.canShare({ files: [clip.file] })); } catch (e) { return false; } };
-function finishRec() {
+async function finishRec() {
   const type = ((rec && rec.mimeType) || pickType() || 'video/mp4').split(';')[0];
-  const blob = new Blob(chunks, { type }); chunks = [];
+  let blob = new Blob(chunks, { type }); chunks = [];
   if (!blob.size) { toast('Nada foi gravado. Tente de novo.'); return; }
+  // MP4 do iPhone/Chrome sai "fragmentado" e trava em editores (CapCut etc.): reorganiza para MP4 padrão
+  if (/mp4/.test(type) && window.mp4fix) { toast('Preparando o vídeo…', 1500); blob = await mp4fix.fixMp4(blob); }
   const ext = /mp4/.test(type) ? 'mp4' : 'webm', d = new Date();
   const name = `video-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}h${pad(d.getMinutes())}.${ext}`;
   if (clip) URL.revokeObjectURL(clip.url);
