@@ -12,7 +12,7 @@ o texto fica salvo no próprio aparelho e o vídeo é gravado localmente.
 - Botões rápidos de velocidade e tamanho de letra durante a leitura
 - Ajustes: velocidade, letra, espaço entre linhas, escurecimento do fundo, altura da área do texto,
   alinhamento, espelhar texto (para usar com vidro de teleprompter), contagem regressiva,
-  imagem preencher/inteira, qualidade 720p/1080p, câmera da frente/trás
+  imagem preencher/inteira, formato 9:16 (recortado do sensor inteiro, o mais aberto possível) ou 3:4, câmera da frente/trás
 - Modo "Só texto" (sem câmera), para ensaiar ou usar com outra câmera
 - Gravação com contagem regressiva, cronômetro e tela de revisão
 - Salvar (download) ou compartilhar o vídeo (no iPhone vai para o app Fotos)
@@ -39,7 +39,7 @@ o texto fica salvo no próprio aparelho e o vídeo é gravado localmente.
 
 A câmera só funciona em `https://` — o GitHub Pages já entrega assim.
 
-Ao publicar mudanças, aumente a versão em `sw.js` (`teleprompter-v3` → `v4`, e assim por diante) para os
+Ao publicar mudanças, aumente a versão em `sw.js` (`teleprompter-v5` → `v6`, e assim por diante) para os
 celulares pegarem a versão nova.
 
 ## Arquivos
