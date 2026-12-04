@@ -40,7 +40,8 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 /* ---------- tela do roteiro ---------- */
 #setup{display:flex;flex-direction:column;gap:12px;max-width:720px;margin:0 auto;padding:calc(var(--st) + 22px) 20px calc(var(--sb) + 18px)}
 .brand{display:flex;align-items:center;gap:12px}
-.brand h1{margin:0;font-size:30px;line-height:1.1;font-weight:700;letter-spacing:-.02em}
+.brand h1{margin:0;line-height:0}
+.brand img{display:block;height:84px;width:auto;max-width:100%}
 .dot{width:12px;height:12px;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px rgba(255,69,58,.18)}
 .sub{margin:2px 0 6px;color:var(--mute)}
 .tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
@@ -131,7 +132,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 
 <!-- ===== Tela 1: roteiro ===== -->
 <section id="setup" class="screen">
-  <div class="brand"><span class="dot"></span><h1>Teleprompter</h1></div>
+  <div class="brand"><h1><img src="logo.png" alt="Clube Digital Flix — Teleprompter" width="520" height="273"></h1></div>
   <p class="sub">Cole o roteiro, abra a câmera e grave lendo.</p>
   <div class="tip" id="iosTip" hidden>
     <p>No iPhone, para tela cheia: toque em Compartilhar → “Adicionar à Tela de Início”.</p>
@@ -495,8 +496,10 @@ async function finishRec() {
   el.play.src = clip.url;
   $('#rInfo').textContent = `${fmt(dur)} · ${(blob.size / 1048576).toFixed(1).replace('.', ',')} MB · ${ext.toUpperCase()}`;
   const sh = shareOK();
-  $('#bShare').hidden = !sh;
-  $('#saveHint').textContent = isIOS && sh ? 'No menu que abrir, toque em “Salvar Vídeo” para ir para o app Fotos.' : 'O vídeo vai para a pasta Downloads.';
+  const ios = isIOS && sh;
+  $('#bSave').textContent = ios ? 'Salvar na Galeria' : 'Salvar vídeo';
+  $('#bShare').hidden = !sh || ios; // no iPhone o botão de salvar já abre o mesmo menu
+  $('#saveHint').textContent = ios ? 'No menu que abrir, toque em “Salvar Vídeo”.' : 'O vídeo vai para a pasta Downloads.';
   stopCamera(); keepAwake(false); show('review');
 }
 function download() {
