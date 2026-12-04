@@ -37,6 +37,19 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .btn.danger{background:var(--red);color:#fff}
 .note{margin:0;color:var(--mute);font-size:14px;text-align:center}
 
+/* ---------- tela de entrada ---------- */
+#gate{display:flex;flex-direction:column;justify-content:center;gap:14px;max-width:440px;margin:0 auto;padding:calc(var(--st) + 24px) 24px calc(var(--sb) + 24px);overflow:auto}
+#gate .glogo{display:block;height:110px;width:auto;max-width:100%;margin:0 auto 4px}
+#gate h2{margin:0;font-size:22px;text-align:center}
+#gate .gsub{margin:-6px 0 6px;color:var(--mute);text-align:center;font-size:15px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:14px;color:var(--mute)}
+.field input{min-height:54px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:18px;padding:0 16px}
+.field input::placeholder{color:#62666e}
+.consent{display:flex;gap:12px;align-items:flex-start;font-size:14px;color:var(--ink);line-height:1.45;cursor:pointer}
+.consent input{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:var(--accent)}
+#gErr{margin:0;color:#ff8a80;font-size:14px;text-align:center;min-height:20px}
+
 /* ---------- tela do roteiro ---------- */
 #setup{display:flex;flex-direction:column;gap:12px;max-width:720px;margin:0 auto;padding:calc(var(--st) + 22px) 20px calc(var(--sb) + 18px)}
 .brand{display:flex;align-items:center;gap:12px}
@@ -141,6 +154,20 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   <symbol id="i-top" viewBox="0 0 24 24"><path d="M12 20V8M6.5 13.5 12 8l5.5 5.5M5 4h14"/></symbol>
 </svg>
 
+<!-- ===== Tela 0: entrada ===== -->
+<section id="gate" class="screen" hidden>
+  <img class="glogo" src="logo.png" alt="Clube Digital Flix" width="520" height="273">
+  <h2>Teleprompter</h2>
+  <p class="gsub">Acesso exclusivo para membros</p>
+  <form id="gForm" novalidate style="display:flex;flex-direction:column;gap:14px">
+    <div class="field"><label for="gZap">Seu WhatsApp com DDD</label><input id="gZap" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="(11) 98765-4321" maxlength="16"></div>
+    <div class="field"><label for="gPass">Senha de acesso</label><input id="gPass" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Digite a senha"></div>
+    <label class="consent"><input type="checkbox" id="gOk"><span>Ao entrar, você concorda em receber contato do Clube Digital Flix pelo WhatsApp</span></label>
+    <p id="gErr" role="alert"></p>
+    <button class="btn main" type="submit" id="gGo">Entrar</button>
+  </form>
+</section>
+
 <!-- ===== Tela 1: roteiro ===== -->
 <section id="setup" class="screen">
   <button class="setfs" data-fs hidden><svg><use href="#i-exitfs"/></svg><span>Sair da tela cheia</span></button>
@@ -243,7 +270,7 @@ if (store.get('sv', 1) < 3) { S.fit = 'contain'; S.frame = 'tall'; delete S.qual
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
 const el = {
-  setup: $('#setup'), prompter: $('#prompter'), review: $('#review'), script: $('#script'), count: $('#count'), tabs: $('#tabs'),
+  gate: $('#gate'), setup: $('#setup'), prompter: $('#prompter'), review: $('#review'), script: $('#script'), count: $('#count'), tabs: $('#tabs'),
   cam: $('#cam'), camc: $('#camc'), panel: $('#panel'), scroller: $('#scroller'), prog: $('#prog'), sheet: $('#sheet'), bSet: $('#bSet'),
   bRec: $('#bRec'), bPlay: $('#bPlay'), timer: $('#timer'), cd: $('#cd'), err: $('#camErr'), play: $('#play'), toast: $('#toast')
 };
@@ -251,7 +278,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const pad = n => String(n).padStart(2, '0');
 const fmt = s => { s = Math.max(0, Math.floor(s)); return pad(Math.floor(s / 60)) + ':' + pad(s % 60); };
 
-function show(id) { for (const s of ['setup', 'prompter', 'review']) el[s].hidden = s !== id; }
+function show(id) { for (const s of ['gate', 'setup', 'prompter', 'review']) el[s].hidden = s !== id; }
 let toastT = 0;
 function toast(msg, ms = 3000) { el.toast.textContent = msg; el.toast.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.toast.classList.remove('on'), ms); }
 function ask(msg, yes = 'Descartar') {
@@ -625,7 +652,42 @@ document.addEventListener('keydown', e => {
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
-applyS(); loadDoc(); show('setup'); updateFs();
+/* ================= entrada (WhatsApp + senha) ================= */
+// Os acessos vão para a planilha do Google (Apps Script). A senha é igual para todos.
+const SHEET_URL = 'https://script.google.com/macros/s/AKfycbxJE__v0OkR-IDM9aSt9IjWZF4EwtNSTxKU33T3QtCocVEoDI-pQK_mERv4L3bL-RV_/exec';
+const PASS = 'clubedigitalflix';
+const normPass = v => v.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, '').toLowerCase();
+const digits = v => v.replace(/\D/g, '');
+function fmtZap(d) {
+  if (d.length <= 2) return d ? '(' + d : '';
+  if (d.length <= 6) return '(' + d.slice(0, 2) + ') ' + d.slice(2);
+  if (d.length <= 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
+  return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7, 11);
+}
+const device = () => isIOS ? 'iPhone' : /Android/i.test(navigator.userAgent) ? 'Android' : 'Computador';
+async function sendLead(a) {
+  try {
+    await fetch(SHEET_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ whatsapp: a.zap, aparelho: device() }) });
+    a.sent = true; store.set('auth', a);
+  } catch (e) { /* sem internet: tenta de novo na próxima abertura */ }
+}
+const gZap = $('#gZap'), gErr = $('#gErr');
+gZap.addEventListener('input', () => { gZap.value = fmtZap(digits(gZap.value).slice(0, 11)); });
+$('#gForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const zap = digits(gZap.value);
+  gErr.textContent = '';
+  if (zap.length < 10 || zap.length > 11 || /^0/.test(zap)) { gErr.textContent = 'Digite seu WhatsApp com DDD, por exemplo (11) 98765-4321.'; gZap.focus(); return; }
+  if (normPass($('#gPass').value) !== PASS) { gErr.textContent = 'Senha incorreta. Confira e tente de novo.'; $('#gPass').focus(); return; }
+  if (!$('#gOk').checked) { gErr.textContent = 'Marque a caixinha para continuar.'; return; }
+  const a = { zap, at: Date.now(), sent: false };
+  store.set('auth', a); sendLead(a);
+  show('setup'); toast('Acesso liberado!');
+});
+const auth = store.get('auth', null);
+if (auth && auth.zap && !auth.sent) sendLead(auth); // envio que ficou pendente (estava sem internet)
+
+applyS(); loadDoc(); show(auth && auth.zap ? 'setup' : 'gate'); updateFs();
 })();
 </script>
 </body>

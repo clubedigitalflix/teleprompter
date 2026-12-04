@@ -6,6 +6,8 @@ o texto fica salvo no próprio aparelho e o vídeo é gravado localmente.
 
 ## O que ele faz
 
+- Tela de entrada: WhatsApp com DDD + senha do Clube (uma vez por aparelho); cada acesso vai para a planilha do Google
+
 - Vários roteiros salvos (abas), com contagem de palavras e tempo estimado de fala
 - Texto rolando por cima da câmera, logo abaixo da lente, começando algumas linhas abaixo do topo (dá tempo de se posicionar)
 - Toque no texto para pausar/continuar; arraste para voltar ou avançar
@@ -39,7 +41,7 @@ o texto fica salvo no próprio aparelho e o vídeo é gravado localmente.
 
 A câmera só funciona em `https://` — o GitHub Pages já entrega assim.
 
-Ao publicar mudanças, aumente a versão em `sw.js` (`teleprompter-v7` → `v8`, e assim por diante) para os
+Ao publicar mudanças, aumente a versão em `sw.js` (`teleprompter-v8` → `v9`, e assim por diante) para os
 celulares pegarem a versão nova.
 
 ## Arquivos

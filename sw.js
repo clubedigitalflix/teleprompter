@@ -1,6 +1,6 @@
 // Cache simples para o app abrir mesmo sem internet.
 // Troque o número da versão sempre que publicar mudanças.
-const CACHE = 'teleprompter-v7';
+const CACHE = 'teleprompter-v8';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'mp4fix.js', 'logo.png'];
 
 self.addEventListener('install', e => {
