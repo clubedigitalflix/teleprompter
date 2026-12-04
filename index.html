@@ -402,7 +402,7 @@ const ERR = {
   unsupported: ['Navegador sem suporte', 'Abra este link no Chrome (Android/PC) ou no Safari (iPhone), atualizados.'],
   denied: ['Libere a câmera e o microfone', 'O acesso foi bloqueado. Toque no cadeado ao lado do endereço, permita Câmera e Microfone e tente de novo.'],
   nodevice: ['Câmera não encontrada', 'Não encontramos câmera ou microfone neste aparelho.'],
-  busy: ['Câmera em uso', 'Feche outros apps que estejam usando a câmera (WhatsApp, Instagram, chamadas) e tente de novo.'],
+  busy: ['Não deu para ligar a câmera', 'Feche outros apps que possam estar usando a câmera e tente de novo. Se continuar, feche o navegador por completo (tire da lista de apps abertos) e abra o link de novo.'],
   framed: ['Câmera bloqueada nesta janela', 'Aqui dentro a câmera fica bloqueada. Dá para ensaiar o texto; para gravar, abra o app pelo link direto.'],
   other: ['Não deu para abrir a câmera', 'Tente de novo. Se continuar, feche e abra o navegador.']
 };
@@ -443,18 +443,33 @@ async function startCamera() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return camError('unsupported');
   // Pede sempre o sensor inteiro (4:3, modo nativo, sem recorte nem zoom do Android).
   // Para 9:16 o app recorta só as laterais, no centro: é o 9:16 mais aberto que a câmera permite.
-  const video = { facingMode: S.facing, width: { ideal: 1920 }, height: { ideal: 1440 }, aspectRatio: { ideal: 4 / 3 }, frameRate: { ideal: 30 }, resizeMode: 'none' };
+  // Alguns Android não conseguem ligar a câmera em certos modos e respondem como se ela estivesse
+  // "em uso" (NotReadableError). Por isso tenta do modo ideal ao mais simples, até um funcionar.
+  const f = S.facing;
+  const attempts = [
+    { facingMode: f, width: { ideal: 1920 }, height: { ideal: 1440 }, aspectRatio: { ideal: 4 / 3 }, frameRate: { ideal: 30 }, resizeMode: 'none' },
+    { facingMode: f, width: { ideal: 1440 }, height: { ideal: 1080 }, aspectRatio: { ideal: 4 / 3 }, frameRate: { ideal: 30 } },
+    { facingMode: f, width: { ideal: 1280 }, height: { ideal: 960 } },
+    { facingMode: f },
+    true
+  ];
   const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
   let s = null, err = null;
-  try { s = await navigator.mediaDevices.getUserMedia({ video, audio }); }
-  catch (e) {
-    err = e;
-    if (e.name === 'OverconstrainedError' || e.name === 'TypeError') {
-      try { s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: S.facing }, audio: true }); } catch (e2) { err = e2; }
+  const start = Math.max(0, Math.min(attempts.length - 1, store.get('camLevel.' + f, 0)));
+  for (let i = start; i < attempts.length && !s; i++) {
+    try {
+      s = await navigator.mediaDevices.getUserMedia({ video: attempts[i], audio: i < 3 ? audio : true });
+      store.set('camLevel.' + f, i); // lembra o modo que funcionou neste aparelho
+    } catch (e) {
+      err = e;
+      if (e.name === 'NotAllowedError' || e.name === 'SecurityError' || e.name === 'NotFoundError') break; // não adianta tentar outro modo
+      if (my !== camSeq) return;
+      await sleep(250); // dá tempo de o Android soltar a câmera antes da próxima tentativa
     }
   }
   if (my !== camSeq) { if (s) for (const t of s.getTracks()) t.stop(); return; }
   if (!s) {
+    store.set('camLevel.' + f, 0); // na próxima vez começa de novo pelo melhor modo
     const n = err && err.name;
     return camError(n === 'NotAllowedError' || n === 'SecurityError' ? 'denied' : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'nodevice' : n === 'NotReadableError' || n === 'AbortError' ? 'busy' : 'other');
   }
@@ -464,7 +479,7 @@ async function startCamera() {
     if (c && c.zoom && typeof c.zoom.min === 'number') await vt.applyConstraints({ advanced: [{ zoom: c.zoom.min }] });
   } catch (e) {}
 }
-$('#retry').onclick = startCamera;
+$('#retry').onclick = () => { store.set('camLevel.' + S.facing, 0); startCamera(); };
 $('#noCam').onclick = () => { el.err.hidden = true; setTextOnly(true); };
 function setTextOnly(on) { textOnly = on; el.prompter.classList.toggle('textonly', on); if (on) stopCamera(); clampOff(); }
 
