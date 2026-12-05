@@ -132,6 +132,8 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .pill.fs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .setfs{position:absolute;top:calc(var(--st) + 14px);right:16px;display:flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.08);font-size:14px;font-weight:600}
 .setfs svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* botão de tela cheia em destaque (amarelo), nos dois estados: "Tela cheia" e "Sair da tela cheia" */
+.pill.fs,.setfs{background:#fbbf24;color:#1f1400;border-color:#fbbf24;text-shadow:none}
 #setup{position:fixed}
 .pill{display:flex;align-items:center;gap:2px;background:rgba(0,0,0,.55);border:1px solid var(--line);border-radius:999px;padding:2px;font-size:14px;font-variant-numeric:tabular-nums}
 .pill button{width:40px;height:36px;border-radius:999px;font-size:20px;line-height:1}
@@ -177,6 +179,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
   <symbol id="i-exitfs" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></symbol>
   <symbol id="i-fs" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-fs" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
   <symbol id="i-top" viewBox="0 0 24 24"><path d="M12 20V8M6.5 13.5 12 8l5.5 5.5M5 4h14"/></symbol>
 </svg>
 
@@ -215,7 +218,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   </div>
   <button id="goFloat" class="btn ghost" style="width:100%" hidden>Janela flutuante (por cima do Instagram)</button>
   <p class="note">O texto aparece só na sua tela. Ele não sai no vídeo.</p>
-  <p class="ver">Versão 27</p>
+  <p class="ver">Versão 28</p>
 </section>
 
 <!-- ===== Tela 2: teleprompter ===== -->
@@ -846,9 +849,21 @@ function goFull() {
   if (!matchMedia('(pointer: coarse)').matches || document.fullscreenElement || !d.requestFullscreen) return;
   d.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
 }
-/* botão de sair da tela cheia (aparece só quando está em tela cheia) */
-function updateFs() { const on = !!document.fullscreenElement; for (const b of document.querySelectorAll('[data-fs]')) b.hidden = !on; }
-for (const b of document.querySelectorAll('[data-fs]')) b.onclick = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
+/* botão de tela cheia: alterna entre "Sair da tela cheia" e "Tela cheia".
+   Aparece quando está em tela cheia, e sempre dentro do app Android (lá a tela cheia é o que leva o texto até o teto). */
+function updateFs() {
+  const on = !!document.fullscreenElement;
+  const can = !!document.documentElement.requestFullscreen && matchMedia('(pointer: coarse)').matches;
+  for (const b of document.querySelectorAll('[data-fs]')) {
+    b.hidden = !(on || (can && inAndroidApp));
+    b.querySelector('use').setAttribute('href', on ? '#i-exitfs' : '#i-fs');
+    b.querySelector('span').textContent = on ? 'Sair da tela cheia' : 'Tela cheia';
+  }
+}
+for (const b of document.querySelectorAll('[data-fs]')) b.onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+};
 document.addEventListener('fullscreenchange', updateFs);
 
 /* ================= gravação ================= */
