@@ -215,7 +215,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   </div>
   <button id="goFloat" class="btn ghost" style="width:100%" hidden>Janela flutuante (por cima do Instagram)</button>
   <p class="note">O texto aparece só na sua tela. Ele não sai no vídeo.</p>
-  <p class="ver">Versão 23</p>
+  <p class="ver">Versão 24</p>
 </section>
 
 <!-- ===== Tela 2: teleprompter ===== -->
@@ -1014,7 +1014,7 @@ document.addEventListener('keydown', e => {
   else if (k === 'Escape') { if (!el.sheet.hidden) openSheet(false); else if (recState === 'idle') toSetup(); }
 });
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); }); }).catch(() => {}); // procura versão nova ao voltar para o app
 
 /* ================= entrada (WhatsApp + senha) ================= */
 // Os acessos vão para a planilha do Google (Apps Script). A senha é igual para todos.
