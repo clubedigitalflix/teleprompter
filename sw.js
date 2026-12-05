@@ -1,7 +1,7 @@
 // Cache simples para o app abrir mesmo sem internet.
 // Troque o número da versão sempre que publicar mudanças.
-const CACHE = 'teleprompter-v30';
-const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'mp4fix.js', 'logo.png'];
+const CACHE = 'teleprompter-v32';
+const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'mp4fix.js', 'logo.png'];
 
 self.addEventListener('install', e => {
   // cache: 'reload' = baixa do GitHub, nunca da cópia antiga guardada no celular

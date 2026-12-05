@@ -1,4 +1,4 @@
-# Teleprompter
+# Leitura Invisível (Teleprompter)
 
 Teleprompter com câmera que roda direto no navegador do celular ou do computador.
 Cole o roteiro, abra a câmera, grave lendo e salve o vídeo. Nada é enviado para servidor:
@@ -42,7 +42,7 @@ o texto fica salvo no próprio aparelho e o vídeo é gravado localmente.
 
 A câmera só funciona em `https://` — o GitHub Pages já entrega assim.
 
-Ao publicar mudanças, aumente a versão em `sw.js` (`teleprompter-v30` → `v31`, e assim por diante) para os
+Ao publicar mudanças, aumente a versão em `sw.js` (`teleprompter-v32` → `v33`, e assim por diante) para os
 celulares pegarem a versão nova.
 
 ## Arquivos

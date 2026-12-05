@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Teleprompter</title>
-<meta name="description" content="Teleprompter com câmera: cole o roteiro, grave lendo e salve o vídeo.">
+<title>Leitura Invisível</title>
+<meta name="description" content="Leitura Invisível: teleprompter com câmera. Cole o roteiro, grave lendo e salve o vídeo.">
 <meta name="theme-color" content="#0d0e10">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Teleprompter">
+<meta name="apple-mobile-web-app-title" content="Leitura Invisível">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -20,7 +20,7 @@
 :root{
   color-scheme:dark;
   --bg:#0d0e10;--card:#16181c;--card2:#1d2026;--ink:#f3f4f1;--mute:#9a9ea6;--line:rgba(255,255,255,.12);
-  --accent:#5eead4;--red:#ff453a;
+  --accent:#e50914;--red:#ff453a;
   --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);
   --font:34px;--lead:4;--op:.5;--ph:40;--align:left;--lh:1.4;--mx:1;
 }
@@ -32,7 +32,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;paddin
 button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .screen{position:fixed;inset:0;height:100vh;height:100dvh}
 .btn{min-height:54px;border-radius:14px;font-weight:600;padding:0 18px;font-size:17px}
-.btn.main{background:var(--accent);color:#06201c}
+.btn.main{background:var(--accent);color:#fff}
 .btn.ghost{background:rgba(255,255,255,.08)}
 .btn.danger{background:var(--red);color:#fff}
 .note{margin:0;color:var(--mute);font-size:14px;text-align:center}
@@ -58,7 +58,8 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .brand h1{margin:0;line-height:0}
 .brand img{display:block;height:84px;width:auto;max-width:100%}
 .dot{width:12px;height:12px;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px rgba(255,69,58,.18)}
-.sub{margin:2px 0 6px;color:var(--mute)}
+.appname{margin:2px 0 0;font-size:22px;font-weight:800}
+.sub{margin:0 0 6px;color:var(--mute)}
 .tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
 .tab{flex:none;min-height:40px;padding:0 14px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:14px;color:var(--mute);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -95,7 +96,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .rsel{display:flex;gap:8px;justify-content:center}
 .rsel[hidden]{display:none}
 .rsel button{flex:1;max-width:160px;min-height:40px;border-radius:10px;background:rgba(255,255,255,.08);font-size:14px}
-.rsel button[aria-pressed=true]{background:var(--accent);color:#06201c;font-weight:600}
+.rsel button[aria-pressed=true]{background:var(--accent);color:#fff;font-weight:600}
 .textonly #cam,.textonly #camc{display:none}
 .textonly #panel{height:100%!important;background:#000}
 .textonly #dock{background:linear-gradient(to top,#000 40%,transparent)}
@@ -112,7 +113,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .voice.vad .cue{top:calc(6px + var(--font) * var(--lh) * 1.5 - 7px)}
 .pill.tog{gap:6px;height:42px;padding:0 14px 0 12px;font-size:14px;font-weight:600;color:#fff}
 .pill.tog svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.pill.tog[aria-pressed=true]{background:var(--accent);color:#06201c;border-color:var(--accent)}
+.pill.tog[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
 .pill.tog i{display:none;width:9px;height:9px;border-radius:50%;background:var(--red);animation:blink 1s steps(2) infinite}
 .pill.tog.live i{display:block}
 #prog{position:absolute;left:0;top:0;height:3px;background:var(--accent);width:0;pointer-events:none;opacity:.85}
@@ -152,7 +153,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .seg:last-child{border-bottom:0}
 .seg span{flex:1 0 90px}
 .seg button{min-height:40px;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.08);font-size:13px}
-.seg button[aria-pressed=true]{background:var(--accent);color:#06201c;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--accent);color:#fff;font-weight:600}
 .card{position:absolute;left:16px;right:16px;top:50%;transform:translateY(-50%);max-width:440px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px;display:flex;flex-direction:column;gap:10px;z-index:5}
 .card h2{margin:0;font-size:21px;line-height:1.25}
 .card p{margin:0 0 6px;color:var(--mute)}
@@ -187,7 +188,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 <!-- ===== Tela 0: entrada ===== -->
 <section id="gate" class="screen" hidden>
   <img class="glogo" src="logo.png" alt="Clube Digital Flix" width="520" height="273">
-  <h2>Teleprompter</h2>
+  <h2>Leitura Invisível</h2>
   <p class="gsub">Acesso exclusivo para membros</p>
   <form id="gForm" novalidate style="display:flex;flex-direction:column;gap:14px">
     <div class="field"><label for="gMail">E-mail usado na compra</label><input id="gMail" type="email" inputmode="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="seuemail@exemplo.com"></div>
@@ -200,7 +201,8 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 <!-- ===== Tela 1: roteiro ===== -->
 <section id="setup" class="screen">
   <button class="setfs" data-fs hidden><svg><use href="#i-exitfs"/></svg><span>Sair da tela cheia</span></button>
-  <div class="brand"><h1><img src="logo.png" alt="Clube Digital Flix — Teleprompter" width="520" height="273"></h1></div>
+  <div class="brand"><h1><img src="logo.png" alt="Clube Digital Flix — Leitura Invisível" width="520" height="273"></h1></div>
+  <p class="appname">Leitura Invisível</p>
   <p class="sub">Cole o roteiro, abra a câmera e grave lendo.</p>
   <div class="tip" id="iosTip" hidden>
     <p>No iPhone, para tela cheia: toque em Compartilhar → “Adicionar à Tela de Início”.</p>
@@ -218,7 +220,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   </div>
   <button id="goFloat" class="btn ghost" style="width:100%" hidden>Janela flutuante (por cima do Instagram)</button>
   <p class="note">O texto aparece só na sua tela. Ele não sai no vídeo.</p>
-  <p class="ver">Versão 30</p>
+  <p class="ver">Versão 32</p>
 </section>
 
 <!-- ===== Tela 2: teleprompter ===== -->
@@ -1070,7 +1072,7 @@ async function askAccess(email) {
 const NO_ACCESS = {
   email: 'Digite um e-mail válido.',
   nao_encontrado: 'Não encontramos uma compra com esse e-mail. Confira se é o mesmo e-mail usado na Hotmart.',
-  inativo: 'Sua assinatura não está ativa. Renove seu acesso para continuar usando o Teleprompter.',
+  inativo: 'Sua assinatura não está ativa. Renove seu acesso para continuar usando o Leitura Invisível.',
   limite: 'Este e-mail já está sendo usado em 2 aparelhos. Fale com o suporte para liberar um novo aparelho.'
 };
 const gMail = $('#gMail'), gErr = $('#gErr'), gGo = $('#gGo');
