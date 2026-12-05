@@ -36,6 +36,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .btn.ghost{background:rgba(255,255,255,.08)}
 .btn.danger{background:var(--red);color:#fff}
 .note{margin:0;color:var(--mute);font-size:14px;text-align:center}
+.ver{margin:-4px 0 0;color:var(--mute);font-size:11px;text-align:center;opacity:.6}
 
 /* ---------- tela de entrada ---------- */
 #gate{display:flex;flex-direction:column;justify-content:center;gap:14px;max-width:440px;margin:0 auto;padding:calc(var(--st) + 24px) 24px calc(var(--sb) + 24px);overflow:auto}
@@ -199,6 +200,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
     <button id="go" class="btn main">Abrir câmera</button>
   </div>
   <p class="note">O texto aparece só na sua tela. Ele não sai no vídeo.</p>
+  <p class="ver">Versão 15</p>
 </section>
 
 <!-- ===== Tela 2: teleprompter ===== -->
@@ -591,7 +593,7 @@ function camError(k) { if (framed && k !== 'busy') k = 'framed'; const [h, p] = 
 /* recorte 9:16: desenha o centro da câmera num canvas e grava o canvas + o áudio da câmera */
 let recStream = null, crop = null;
 function stopCrop() {
-  if (crop) { cancelAnimationFrame(crop.raf); if (crop.vfc) { try { el.cam.cancelVideoFrameCallback(crop.vfc); } catch (e) {} } for (const t of crop.out.getVideoTracks()) t.stop(); crop = null; }
+  if (crop) { cancelAnimationFrame(crop.raf); for (const t of crop.out.getVideoTracks()) t.stop(); crop = null; }
   el.prompter.classList.remove('cropping'); recStream = stream;
 }
 function setupCrop() {
@@ -607,27 +609,10 @@ function setupCrop() {
   const sx = (vw - cw) / 2, sy = (vh - ch) / 2;
   const c = el.camc; c.width = W; c.height = H;
   const ctx = c.getContext('2d', { alpha: false });
-  const paint = () => ctx.drawImage(v, sx, sy, cw, ch, 0, 0, W, H);
-  // Desenha só quando a câmera entrega um quadro novo (ritmo constante no vídeo).
-  // Antes seguia o ritmo da tela, o que gerava quadros repetidos/atrasados e o vídeo
-  // "travava" na galeria. Navegadores sem esse recurso continuam no jeito antigo.
-  const vfc = typeof v.requestVideoFrameCallback === 'function';
-  const me = crop = { raf: 0, vfc: 0, out: vfc ? c.captureStream() : c.captureStream(30) };
-  const byScreen = () => { paint(); me.raf = requestAnimationFrame(byScreen); };
-  if (vfc) {
-    let last = -1;
-    const byCamera = (now, md) => {
-      if (crop !== me) return;
-      me.got = true;
-      const t = md && typeof md.mediaTime === 'number' ? md.mediaTime : now / 1000;
-      if (last < 0 || t - last >= 0.03 || t < last) { paint(); last = t; } // no máximo ~30 quadros/s
-      me.vfc = v.requestVideoFrameCallback(byCamera);
-    };
-    paint();
-    me.vfc = v.requestVideoFrameCallback(byCamera);
-    // segurança: se a câmera não avisar quadros novos, volta para o ritmo da tela
-    setTimeout(() => { if (crop === me && !me.got) { try { v.cancelVideoFrameCallback(me.vfc); } catch (e) {} byScreen(); } }, 1500);
-  } else byScreen();
+  // (o ritmo irregular dos quadros é corrigido depois, no mp4fix.js)
+  const draw = () => { ctx.drawImage(v, sx, sy, cw, ch, 0, 0, W, H); crop.raf = requestAnimationFrame(draw); };
+  crop = { raf: 0, out: c.captureStream(30) };
+  draw();
   recStream = new MediaStream([...crop.out.getVideoTracks(), ...stream.getAudioTracks()]);
   el.prompter.classList.add('cropping');
 }
