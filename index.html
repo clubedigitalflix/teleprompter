@@ -200,7 +200,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
     <button id="go" class="btn main">Abrir câmera</button>
   </div>
   <p class="note">O texto aparece só na sua tela. Ele não sai no vídeo.</p>
-  <p class="ver">Versão 16</p>
+  <p class="ver">Versão 17</p>
 </section>
 
 <!-- ===== Tela 2: teleprompter ===== -->
@@ -431,7 +431,7 @@ function updatePlayBtn() {
   bv.setAttribute('aria-pressed', String(voice));
   bv.classList.toggle('live', listening);
   bv.querySelector('span').textContent = listening ? 'Ouvindo' : 'Voz';
-  $('#spPill').hidden = voice;
+  $('#spPill').hidden = voice && !useVad(); // no Android com câmera a velocidade vale para o modo voz
   el.prompter.classList.toggle('voice', voice);
 }
 /* liga/desliga: rolagem automática ou acompanhar a voz */
@@ -530,15 +530,78 @@ function cursorFromOff() { // depois de arrastar o texto com o dedo
 // (comum no Android), passa a usar o reconhecimento normal. failRuns: tentativas seguidas que deram erro.
 let useTrack = true, failRuns = 0, emptyTrackRuns = 0;
 function startListening() {
-  if (!SR) { toast('Este navegador não tem reconhecimento de voz. Use a rolagem por velocidade.'); return; }
   if (listening) return;
+  if (useVad()) { listening = true; setPlay(false); updatePlayBtn(); startVad(); return; }
+  if (!SR) { toast('Este navegador não tem reconhecimento de voz. Use a rolagem por velocidade.'); return; }
   listening = true; netErrs = 0; failRuns = 0; emptyTrackRuns = 0; setPlay(false); updatePlayBtn(); runRecog();
 }
 function voiceFail(msg) { stopListening(); toast(msg, 6000); }
 function stopListening() {
   listening = false;
   if (recog) { const r = recog; recog = null; try { r.abort(); } catch (e) {} }
+  stopVad();
   updatePlayBtn();
+}
+
+/* ---------- Android com câmera: texto anda enquanto você fala ----------
+ * No Android o Chrome não consegue reconhecer a fala e gravar o microfone ao mesmo tempo
+ * (um dos dois fica mudo). Então, com a câmera ligada, o app escuta só o VOLUME do próprio
+ * áudio da gravação: enquanto você fala, o texto avança no ritmo da velocidade escolhida;
+ * quando você para, o texto para. O iPhone continua com o reconhecimento de palavras. */
+const isAndroid = /Android/i.test(navigator.userAgent);
+let audioCtx = null, vad = null, vadTipShown = false;
+function useVad() {
+  try {
+    const t = !textOnly && stream && stream.getAudioTracks()[0];
+    return !!(t && t.readyState === 'live' && (isAndroid || !SR));
+  } catch (e) { return false; } // chamado antes da câmera existir
+}
+function getAudioCtx() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  if (!audioCtx) { try { audioCtx = new AC(); } catch (e) { return null; } }
+  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  return audioCtx;
+}
+// o áudio só pode ser ligado com um toque na tela: prepara já no primeiro toque
+if (isAndroid) addEventListener('pointerdown', () => { if (!audioCtx || audioCtx.state === 'suspended') getAudioCtx(); }, true);
+const vadWps = () => 1.5 + S.speed * 0.25; // palavras por segundo (Vel 5 ≈ 2,75)
+function startVad() {
+  stopVad();
+  const ctx = getAudioCtx(), track = stream && stream.getAudioTracks()[0];
+  if (!ctx || !track) { stopListening(); toast('Não deu para ouvir o microfone neste celular. Use a rolagem por velocidade.'); return; }
+  let src;
+  try { src = ctx.createMediaStreamSource(new MediaStream([track])); } catch (e) { stopListening(); toast('Não deu para ouvir o microfone neste celular. Use a rolagem por velocidade.'); return; }
+  const an = ctx.createAnalyser(); an.fftSize = 1024; src.connect(an);
+  const buf = new Float32Array(an.fftSize);
+  const v = vad = { src, an, floor: 0, lastVoice: -1e9, pos: cursor + 1, t: performance.now(), timer: 0 };
+  v.timer = setInterval(() => {
+    if (vad !== v) return;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    an.getFloatTimeDomainData(buf);
+    let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+    const rms = Math.sqrt(s / buf.length), now = performance.now();
+    const dt = Math.min(0.2, (now - v.t) / 1000); v.t = now;
+    // ruído de fundo: desce rápido; sobe devagar no silêncio e quase nada enquanto a pessoa fala
+    if (!v.init) { v.init = true; v.floor = Math.max(0.002, rms); }
+    const speaking = rms > Math.max(0.006, v.floor * 2.2);
+    if (rms < v.floor) v.floor = Math.max(0.0005, v.floor * 0.7 + rms * 0.3);
+    else v.floor += (rms - v.floor) * (speaking ? 0.002 : 0.05);
+    if (speaking) v.lastVoice = now;
+    if (now - v.lastVoice < 400 && words.length) { // falando (com uma pequena folga entre palavras)
+      if (v.pos < cursor + 1) v.pos = cursor + 1; // se a pessoa arrastou o texto
+      v.pos += vadWps() * dt;
+      const i = Math.min(words.length - 1, Math.floor(v.pos) - 1);
+      if (i > cursor) moveTo(i);
+    }
+  }, 50);
+  if (!vadTipShown) { vadTipShown = true; toast('No Android o texto anda enquanto você fala e para quando você para. Ajuste o ritmo em − Vel +.', 5000); }
+}
+function stopVad() {
+  if (!vad) return;
+  clearInterval(vad.timer);
+  try { vad.src.disconnect(); } catch (e) {}
+  vad = null;
 }
 function runRecog() {
   const r = new SR();
