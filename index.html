@@ -218,7 +218,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   </div>
   <button id="goFloat" class="btn ghost" style="width:100%" hidden>Janela flutuante (por cima do Instagram)</button>
   <p class="note">O texto aparece só na sua tela. Ele não sai no vídeo.</p>
-  <p class="ver">Versão 28</p>
+  <p class="ver">Versão 29</p>
 </section>
 
 <!-- ===== Tela 2: teleprompter ===== -->
@@ -860,10 +860,20 @@ function updateFs() {
     b.querySelector('span').textContent = on ? 'Sair da tela cheia' : 'Tela cheia';
   }
 }
+// fsOff: a pessoa saiu da tela cheia pelo botão — aí o app não volta sozinho para a tela cheia
+let fsOff = false;
 for (const b of document.querySelectorAll('[data-fs]')) b.onclick = () => {
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+  if (document.fullscreenElement) { fsOff = true; document.exitFullscreen().catch(() => {}); }
+  else { fsOff = false; document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); }
 };
+// No app Android, entra em tela cheia logo no primeiro toque (ainda na tela do roteiro): o aviso
+// "deslize para sair" do Chrome aparece ali e some, e não atrapalha na hora de gravar.
+document.addEventListener('click', function firstTap(e) {
+  if (!inAndroidApp) { document.removeEventListener('click', firstTap, true); return; }
+  if (e.target.closest && e.target.closest('[data-fs], #goFloat')) return; // esses botões cuidam de si
+  document.removeEventListener('click', firstTap, true);
+  if (!fsOff) goFull();
+}, true);
 document.addEventListener('fullscreenchange', updateFs);
 
 /* ================= gravação ================= */
@@ -992,7 +1002,7 @@ function begin(withCam) {
   if (!el.script.value.trim()) { toast('Cole ou digite o texto primeiro.'); el.script.focus(); return; }
   // Tela cheia só dentro do app Android: lá é o único jeito de o texto subir até o teto (por trás da câmera).
   // No navegador não precisa (o Chrome já desenha até o topo) e assim não aparece o aviso "deslize para sair".
-  if (inAndroidApp) goFull();
+  if (inAndroidApp && !fsOff) goFull();
   toPrompter(withCam);
 }
 $('#go').onclick = () => begin(true);
