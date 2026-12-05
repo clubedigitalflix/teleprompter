@@ -82,6 +82,19 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 #camc.contain{object-fit:contain}
 #camc.mirror{transform:scaleX(-1)}
 .cropping #camc{display:block}
+/* janela de baixo: o vídeo deitado (16:9) que está sendo gravado */
+#hbox{position:absolute;left:12px;right:12px;bottom:calc(var(--sb) + 206px);aspect-ratio:16/9;border-radius:14px;overflow:hidden;border:2px solid rgba(255,255,255,.85);box-shadow:0 4px 20px rgba(0,0,0,.5);background:#000;display:none;pointer-events:none;max-width:520px;margin:0 auto}
+#hbox canvas{width:100%;height:100%;display:block}
+#hbox canvas.mirror{transform:scaleX(-1)}
+#hbox span{position:absolute;left:8px;top:6px;font-size:12px;font-weight:600;background:rgba(0,0,0,.55);padding:2px 8px;border-radius:999px}
+.hcrop #hbox{display:block}
+.hcrop:not(.cropping) #cam{filter:brightness(.45)}
+.textonly #hbox{display:none}
+.caminfo{margin:0;padding:8px 0 4px;font-size:12px;color:var(--mute)}
+.rsel{display:flex;gap:8px;justify-content:center}
+.rsel[hidden]{display:none}
+.rsel button{flex:1;max-width:160px;min-height:40px;border-radius:10px;background:rgba(255,255,255,.08);font-size:14px}
+.rsel button[aria-pressed=true]{background:var(--accent);color:#06201c;font-weight:600}
 .textonly #cam,.textonly #camc{display:none}
 .textonly #panel{height:100%!important;background:#000}
 .textonly #dock{background:linear-gradient(to top,#000 40%,transparent)}
@@ -202,13 +215,14 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   </div>
   <button id="goFloat" class="btn ghost" style="width:100%" hidden>Janela flutuante (por cima do Instagram)</button>
   <p class="note">O texto aparece só na sua tela. Ele não sai no vídeo.</p>
-  <p class="ver">Versão 20</p>
+  <p class="ver">Versão 22</p>
 </section>
 
 <!-- ===== Tela 2: teleprompter ===== -->
 <section id="prompter" class="screen" data-rec="idle" hidden>
   <video id="cam" autoplay muted playsinline></video>
   <canvas id="camc" aria-hidden="true"></canvas>
+  <div id="hbox" aria-hidden="true"><canvas id="camh"></canvas><span>Deitado 16:9</span></div>
   <div id="panel" aria-label="Texto. Toque para pausar ou continuar, arraste para mover.">
     <div id="vp"><div id="scroller"></div></div>
   </div>
@@ -234,7 +248,8 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
       <div class="seg" data-k="mirrorText"><span>Espelhar texto</span><button data-v="no">Não</button><button data-v="yes">Sim (vidro)</button></div>
       <div class="seg" data-k="countdown"><span>Contagem</span><button data-v="0">Não</button><button data-v="3">3 s</button><button data-v="5">5 s</button></div>
       <div class="seg" data-k="fit"><span>Imagem</span><button data-v="cover">Preencher</button><button data-v="contain">Inteira</button></div>
-      <div class="seg" data-k="frame"><span>Formato do vídeo</span><button data-v="tall">9:16 (Reels)</button><button data-v="wide">3:4 (mais aberto)</button></div>
+      <div class="seg" data-k="frame"><span>Formato do vídeo</span><button data-v="tall">Em pé 9:16</button><button data-v="land">Deitado 16:9</button><button data-v="both">Os dois</button><button data-v="wide">3:4 (mais aberto)</button></div>
+      <p id="camInfo" class="caminfo"></p>
       <div class="seg" data-k="facing"><span>Câmera</span><button data-v="user">Frente</button><button data-v="environment">Trás</button></div>
     </div>
     <div id="timer" hidden><i></i><span id="tTime">00:00</span></div>
@@ -258,6 +273,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 <section id="review" class="screen" hidden>
   <video id="play" controls playsinline></video>
   <div class="rsheet">
+    <div id="rSel" class="rsel" hidden><button data-i="0">Em pé</button><button data-i="1">Deitado</button></div>
     <p id="rInfo"></p>
     <button id="bSave" class="btn main">Salvar vídeo</button>
     <p id="saveHint" class="note"></p>
@@ -290,7 +306,7 @@ const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform 
 const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
 const el = {
   gate: $('#gate'), setup: $('#setup'), prompter: $('#prompter'), review: $('#review'), script: $('#script'), count: $('#count'), tabs: $('#tabs'),
-  cam: $('#cam'), camc: $('#camc'), panel: $('#panel'), scroller: $('#scroller'), prog: $('#prog'), sheet: $('#sheet'), bSet: $('#bSet'),
+  cam: $('#cam'), camc: $('#camc'), camh: $('#camh'), panel: $('#panel'), scroller: $('#scroller'), prog: $('#prog'), sheet: $('#sheet'), bSet: $('#bSet'),
   bRec: $('#bRec'), bPlay: $('#bPlay'), timer: $('#timer'), cd: $('#cd'), err: $('#camErr'), play: $('#play'), toast: $('#toast')
 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -367,7 +383,7 @@ function applyS() {
   root.style.setProperty('--align', S.align);
   root.style.setProperty('--lead', S.lead);
   el.prompter.classList.toggle('mirrortext', S.mirrorText === 'yes');
-  for (const v of [el.cam, el.camc]) { v.classList.toggle('contain', S.fit === 'contain'); v.classList.toggle('mirror', S.facing === 'user'); }
+  for (const v of [el.cam, el.camc, el.camh]) { v.classList.toggle('contain', S.fit === 'contain'); v.classList.toggle('mirror', S.facing === 'user'); }
   for (const [k, o, f] of RANGES) { $('#r' + k).value = S[o]; $('#o' + k).textContent = f(S[o]); }
   for (const g of document.querySelectorAll('.seg'))
     for (const b of g.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === String(S[g.dataset.k])));
@@ -685,34 +701,69 @@ const ERR = {
 };
 function camError(k) { if (framed && k !== 'busy') k = 'framed'; const [h, p] = ERR[k] || ERR.other; $('#errH').textContent = h; $('#errP').textContent = p; el.err.hidden = false; }
 /* recorte 9:16: desenha o centro da câmera num canvas e grava o canvas + o áudio da câmera */
-let recStream = null, crop = null;
+// Formatos: tall = em pé 9:16 · land = deitado 16:9 · both = os dois ao mesmo tempo · wide = 3:4 inteiro.
+// O celular fica sempre em pé: o vídeo deitado é um recorte 16:9 da mesma câmera (como no Content Cam).
+let crop = null;
 function stopCrop() {
-  if (crop) { cancelAnimationFrame(crop.raf); for (const t of crop.out.getVideoTracks()) t.stop(); crop = null; }
-  el.prompter.classList.remove('cropping'); recStream = stream;
+  if (crop) { cancelAnimationFrame(crop.raf); for (const p of [crop.v, crop.h]) if (p) for (const t of p.out.getVideoTracks()) t.stop(); crop = null; }
+  el.prompter.classList.remove('cropping', 'hcrop');
+}
+// retângulo do recorte no centro da imagem; bias = onde fica o recorte na vertical (0 topo, .5 centro)
+function cropRect(vw, vh, target, bias) {
+  let cw = vw, ch = vh;
+  if (vw / vh > target) cw = Math.round(vh * target); else ch = Math.round(vw / target);
+  const k = Math.min(1, 1920 / Math.max(cw, ch));
+  return { sx: (vw - cw) / 2, sy: (vh - ch) * bias, cw, ch, W: Math.round(cw * k / 2) * 2, H: Math.round(ch * k / 2) * 2 };
 }
 function setupCrop() {
   stopCrop();
   const v = el.cam, vw = v.videoWidth, vh = v.videoHeight;
-  if (!stream || !vw || !vh || S.frame !== 'tall' || !el.camc.captureStream) return;
-  const target = 9 / 16, r = vw / vh;
-  if (Math.abs(r - target) < 0.02) return; // a câmera já entrega 9:16
-  let cw = vw, ch = vh;
-  if (r > target) cw = Math.round(vh * target); else ch = Math.round(vw / target);
-  const k = Math.min(1, 1920 / Math.max(cw, ch));
-  const W = Math.round(cw * k / 2) * 2, H = Math.round(ch * k / 2) * 2;
-  const sx = (vw - cw) / 2, sy = (vh - ch) / 2;
-  const c = el.camc; c.width = W; c.height = H;
-  const ctx = c.getContext('2d', { alpha: false });
+  showCamInfo();
+  if (!stream || !vw || !vh || !el.camc.captureStream) return;
+  const f = S.frame, parts = [];
+  if ((f === 'tall' || f === 'both') && Math.abs(vw / vh - 9 / 16) >= 0.02) parts.push(['v', el.camc, cropRect(vw, vh, 9 / 16, 0.5)]);
+  // deitado: com o celular em pé o rosto costuma ficar um pouco acima do meio, então o recorte sobe um pouco
+  if (f === 'land' || f === 'both') parts.push(['h', el.camh, cropRect(vw, vh, 16 / 9, vw < vh ? 0.4 : 0.5)]);
+  if (!parts.length) return; // a câmera já entrega 9:16, ou formato 3:4 inteiro
+  const me = crop = { raf: 0 };
+  for (const [k, c, r] of parts) { c.width = r.W; c.height = r.H; me[k] = { r, ctx: c.getContext('2d', { alpha: false }), out: c.captureStream(30) }; }
   // (o ritmo irregular dos quadros é corrigido depois, no mp4fix.js)
-  const draw = () => { ctx.drawImage(v, sx, sy, cw, ch, 0, 0, W, H); crop.raf = requestAnimationFrame(draw); };
-  crop = { raf: 0, out: c.captureStream(30) };
+  const draw = () => {
+    for (const k of ['v', 'h']) { const p = me[k]; if (p) p.ctx.drawImage(v, p.r.sx, p.r.sy, p.r.cw, p.r.ch, 0, 0, p.r.W, p.r.H); }
+    me.raf = requestAnimationFrame(draw);
+  };
   draw();
-  recStream = new MediaStream([...crop.out.getVideoTracks(), ...stream.getAudioTracks()]);
-  el.prompter.classList.add('cropping');
+  if (me.v) el.prompter.classList.add('cropping');
+  if (me.h) el.prompter.classList.add('hcrop');
+  showCamInfo();
+}
+// o que vai ser gravado: 1 ou 2 vídeos (cada um com o áudio da câmera)
+function recSources() {
+  const audio = stream.getAudioTracks(), f = S.frame, out = [];
+  const withAudio = (p, clone) => {
+    const a = clone ? audio.map(t => t.clone()) : audio;
+    return { stream: new MediaStream([...p.out.getVideoTracks(), ...a]), extra: clone ? a : [] };
+  };
+  if (f !== 'land') out.push(crop && crop.v ? { kind: 'v', ...withAudio(crop.v, false) } : { kind: 'v', stream, extra: [] });
+  if ((f === 'land' || f === 'both') && crop && crop.h) out.push({ kind: 'h', ...withAudio(crop.h, out.length > 0) });
+  if (!out.length) out.push({ kind: 'v', stream, extra: [] });
+  return out;
+}
+// teste da câmera: mostra nos Ajustes o tamanho da imagem que a câmera entrega (e o máximo que ela aceita)
+function showCamInfo() {
+  const i = $('#camInfo'); if (!i) return;
+  const t = stream && stream.getVideoTracks()[0];
+  if (!t) { i.textContent = ''; return; }
+  const v = el.cam, s = t.getSettings ? t.getSettings() : {};
+  let cap = '';
+  try { const c = t.getCapabilities && t.getCapabilities(); if (c && c.width && c.height) cap = ` · máx. ${c.width.max}×${c.height.max}`; } catch (e) {}
+  const hv = crop && crop.h ? ` · deitado sai ${crop.h.r.W}×${crop.h.r.H}` : '';
+  const vv = crop && crop.v ? ` · em pé sai ${crop.v.r.W}×${crop.v.r.H}` : '';
+  i.textContent = `Câmera: ${v.videoWidth || s.width}×${v.videoHeight || s.height}${cap}${vv}${hv}`;
 }
 el.cam.addEventListener('loadedmetadata', setupCrop);
 el.cam.addEventListener('resize', () => { if (recState === 'idle') setupCrop(); });
-function stopCamera() { camSeq++; stopCrop(); if (stream) { for (const t of stream.getTracks()) t.stop(); stream = null; } recStream = null; el.cam.srcObject = null; }
+function stopCamera() { camSeq++; stopCrop(); if (stream) { for (const t of stream.getTracks()) t.stop(); stream = null; } el.cam.srcObject = null; }
 async function startCamera() {
   stopCamera();
   const my = camSeq;
@@ -751,7 +802,7 @@ async function startCamera() {
     const n = err && err.name;
     return camError(n === 'NotAllowedError' || n === 'SecurityError' ? 'denied' : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'nodevice' : n === 'NotReadableError' || n === 'AbortError' ? 'busy' : 'other');
   }
-  stream = s; recStream = s; el.cam.srcObject = s; el.cam.play().catch(() => {});
+  stream = s; el.cam.srcObject = s; el.cam.play().catch(() => {});
   try { // zoom mínimo = câmera "normal", sem aproximar
     const vt = s.getVideoTracks()[0], c = vt.getCapabilities && vt.getCapabilities();
     if (c && c.zoom && typeof c.zoom.min === 'number') await vt.applyConstraints({ advanced: [{ zoom: c.zoom.min }] });
@@ -781,7 +832,8 @@ document.addEventListener('fullscreenchange', updateFs);
 /* ================= gravação ================= */
 const TYPES = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs="avc1.640028,mp4a.40.2"', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
 function pickType() { if (!window.MediaRecorder) return null; for (const t of TYPES) { try { if (MediaRecorder.isTypeSupported(t)) return t; } catch (e) {} } return ''; }
-let rec = null, chunks = [], recState = 'idle', t0 = 0, tick = 0, cdTok = 0, dur = 0, clip = null;
+// recs: gravações em andamento (1 ou 2). clips: vídeos prontos; clip: o que está na tela de revisão
+let recs = [], recState = 'idle', t0 = 0, tick = 0, cdTok = 0, dur = 0, clips = [], clip = null, clipsSaved = false;
 function setRecUI(st) {
   recState = st; el.prompter.dataset.rec = st; el.timer.hidden = st !== 'recording';
   el.bRec.setAttribute('aria-label', st === 'recording' ? 'Parar gravação' : st === 'countdown' ? 'Cancelar contagem' : 'Gravar');
@@ -807,51 +859,83 @@ async function onRec() {
 }
 function cancelCd() { cdTok++; el.cd.hidden = true; setRecUI('idle'); }
 function startRec() {
-  chunks = [];
   const type = pickType(), o = { videoBitsPerSecond: 8e6, audioBitsPerSecond: 128000 };
   if (type) o.mimeType = type;
-  const src = recStream || stream;
-  try { rec = new MediaRecorder(src, o); }
-  catch (e) { try { rec = new MediaRecorder(src); } catch (e2) { setRecUI('idle'); toast('Não foi possível gravar neste navegador.'); return; } }
-  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-  rec.onstop = finishRec;
-  try { rec.start(1000); } catch (e) { setRecUI('idle'); toast('Não foi possível começar a gravar.'); return; }
+  recs = [];
+  for (const s of recSources()) {
+    let r = null;
+    try { r = new MediaRecorder(s.stream, o); } catch (e) { try { r = new MediaRecorder(s.stream); } catch (e2) {} }
+    if (!r) { for (const t of s.extra) t.stop(); continue; }
+    const it = { kind: s.kind, rec: r, chunks: [], extra: s.extra };
+    r.ondataavailable = e => { if (e.data && e.data.size) it.chunks.push(e.data); };
+    recs.push(it);
+  }
+  if (!recs.length) { setRecUI('idle'); toast('Não foi possível gravar neste navegador.'); return; }
+  try { for (const it of recs) it.rec.start(1000); }
+  catch (e) {
+    for (const it of recs) { try { it.rec.stop(); } catch (x) {} for (const t of it.extra) t.stop(); }
+    recs = []; setRecUI('idle'); toast('Não foi possível começar a gravar.'); return;
+  }
   t0 = performance.now(); setRecUI('recording'); $('#tTime').textContent = '00:00';
   tick = setInterval(() => { $('#tTime').textContent = fmt((performance.now() - t0) / 1000); }, 250);
   if (S.follow === 'voice') startListening(); else setPlay(true);
 }
 function stopRec() {
-  if (!rec || rec.state === 'inactive') return;
+  if (!recs.length || recs.every(it => it.rec.state === 'inactive')) return;
   clearInterval(tick); dur = (performance.now() - t0) / 1000;
-  stopAll(); rec.stop(); setRecUI('idle');
+  stopAll();
+  const items = recs;
+  const done = items.map(it => new Promise(res => { it.rec.onstop = res; }));
+  for (const it of items) { try { it.rec.stop(); } catch (e) {} }
+  setRecUI('idle');
+  Promise.all(done).then(() => finishRec(items));
 }
-const shareOK = () => { try { return !!(clip && navigator.canShare && navigator.share && navigator.canShare({ files: [clip.file] })); } catch (e) { return false; } };
-async function finishRec() {
-  const type = ((rec && rec.mimeType) || pickType() || 'video/mp4').split(';')[0];
-  let blob = new Blob(chunks, { type }); chunks = [];
-  if (!blob.size) { toast('Nada foi gravado. Tente de novo.'); return; }
-  // MP4 do iPhone/Chrome sai "fragmentado" e trava em editores (CapCut etc.): reorganiza para MP4 padrão
-  if (/mp4/.test(type) && window.mp4fix) { toast('Preparando o vídeo…', 1500); blob = await mp4fix.fixMp4(blob); }
-  const ext = /mp4/.test(type) ? 'mp4' : 'webm', d = new Date();
-  const name = `video-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}h${pad(d.getMinutes())}.${ext}`;
-  if (clip) URL.revokeObjectURL(clip.url);
-  clip = { url: URL.createObjectURL(blob), file: new File([blob], name, { type }), name, saved: false };
-  el.play.src = clip.url;
-  $('#rInfo').textContent = `${fmt(dur)} · ${(blob.size / 1048576).toFixed(1).replace('.', ',')} MB · ${ext.toUpperCase()}`;
-  const sh = shareOK();
-  const ios = isIOS && sh;
-  $('#bSave').textContent = ios ? 'Salvar na Galeria' : 'Salvar vídeo';
+const shareOK = () => { try { return !!(clips.length && navigator.canShare && navigator.share && navigator.canShare({ files: clips.map(c => c.file) })); } catch (e) { return false; } };
+async function finishRec(items) {
+  recs = [];
+  const d = new Date(), base = `video-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}h${pad(d.getMinutes())}`;
+  const out = [];
+  for (const it of items) {
+    for (const t of it.extra) t.stop();
+    const type = ((it.rec && it.rec.mimeType) || pickType() || 'video/mp4').split(';')[0];
+    let blob = new Blob(it.chunks, { type }); it.chunks = [];
+    if (!blob.size) continue;
+    // MP4 do iPhone/Chrome sai "fragmentado" e trava em editores (CapCut etc.): reorganiza para MP4 padrão
+    if (/mp4/.test(type) && window.mp4fix) { toast('Preparando o vídeo…', 1500); blob = await mp4fix.fixMp4(blob); }
+    const ext = /mp4/.test(type) ? 'mp4' : 'webm';
+    const tag = it.kind === 'h' ? '-deitado' : items.length > 1 ? '-em-pe' : '';
+    const name = `${base}${tag}.${ext}`;
+    out.push({ kind: it.kind, url: URL.createObjectURL(blob), file: new File([blob], name, { type }), name, size: blob.size, ext });
+  }
+  if (!out.length) { toast('Nada foi gravado. Tente de novo.'); return; }
+  for (const c of clips) URL.revokeObjectURL(c.url);
+  clips = out; clipsSaved = false;
+  $('#rSel').hidden = clips.length < 2;
+  showClip(0);
+  const two = clips.length > 1, sh = shareOK(), ios = isIOS && sh;
+  $('#bSave').textContent = ios ? (two ? 'Salvar os 2 na Galeria' : 'Salvar na Galeria') : (two ? 'Salvar os 2 vídeos' : 'Salvar vídeo');
   $('#bShare').hidden = !sh || ios; // no iPhone o botão de salvar já abre o mesmo menu
-  $('#saveHint').textContent = ios ? 'No menu que abrir, toque em “Salvar Vídeo”.' : 'O vídeo vai para a pasta Downloads.';
+  $('#saveHint').textContent = ios ? (two ? 'No menu que abrir, toque em “Salvar 2 Vídeos”.' : 'No menu que abrir, toque em “Salvar Vídeo”.')
+    : (two ? 'Os 2 vídeos vão para a pasta Downloads (se o navegador perguntar, permita vários downloads).' : 'O vídeo vai para a pasta Downloads.');
   stopCamera(); keepAwake(false); show('review');
 }
-function download() {
-  const a = document.createElement('a'); a.href = clip.url; a.download = clip.name;
-  document.body.appendChild(a); a.click(); a.remove();
-  clip.saved = true; toast('Download iniciado.');
+function showClip(i) {
+  clip = clips[i] || clips[0];
+  el.play.src = clip.url;
+  for (const b of $('#rSel').querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.i === clips.indexOf(clip)));
+  $('#rInfo').textContent = `${clip.kind === 'h' ? 'Deitado 16:9' : 'Em pé'} · ${fmt(dur)} · ${(clip.size / 1048576).toFixed(1).replace('.', ',')} MB · ${clip.ext.toUpperCase()}`;
+}
+$('#rSel').addEventListener('click', e => { const b = e.target.closest('button'); if (b) showClip(+b.dataset.i); });
+async function download() {
+  for (let i = 0; i < clips.length; i++) {
+    const a = document.createElement('a'); a.href = clips[i].url; a.download = clips[i].name;
+    document.body.appendChild(a); a.click(); a.remove();
+    if (i < clips.length - 1) await sleep(800); // um de cada vez, para o navegador não bloquear
+  }
+  clipsSaved = true; toast(clips.length > 1 ? 'Download dos 2 vídeos iniciado.' : 'Download iniciado.');
 }
 async function share() {
-  try { await navigator.share({ files: [clip.file] }); clip.saved = true; }
+  try { await navigator.share({ files: clips.map(c => c.file) }); clipsSaved = true; }
   catch (e) { if (e.name !== 'AbortError') download(); }
 }
 el.bRec.onclick = onRec;
@@ -885,14 +969,14 @@ $('#goFloat').onclick = () => {
 };
 $('#bEdit').onclick = () => { if (recState !== 'idle') { toast('Pare a gravação antes de editar o texto.'); return; } toSetup(); };
 $('#errBack').onclick = toSetup;
-$('#bAgain').onclick = async () => { if (clip && !clip.saved && !(await ask('Descartar este vídeo e gravar de novo?'))) return; toPrompter(true); };
-$('#bText').onclick = async () => { if (clip && !clip.saved && !(await ask('Descartar este vídeo e voltar ao texto?'))) return; el.play.pause(); toSetup(); };
+$('#bAgain').onclick = async () => { if (clips.length && !clipsSaved && !(await ask(clips.length > 1 ? 'Descartar os 2 vídeos e gravar de novo?' : 'Descartar este vídeo e gravar de novo?'))) return; toPrompter(true); };
+$('#bText').onclick = async () => { if (clips.length && !clipsSaved && !(await ask(clips.length > 1 ? 'Descartar os 2 vídeos e voltar ao texto?' : 'Descartar este vídeo e voltar ao texto?'))) return; el.play.pause(); toSetup(); };
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { if (recState === 'recording') stopRec(); else if (recState === 'countdown') cancelCd(); stopListening(); }
   else if (!el.prompter.hidden) keepAwake(true);
 });
-addEventListener('beforeunload', e => { if (recState === 'recording' || (clip && !clip.saved && !el.review.hidden)) { e.preventDefault(); e.returnValue = ''; } });
+addEventListener('beforeunload', e => { if (recState === 'recording' || (clips.length && !clipsSaved && !el.review.hidden)) { e.preventDefault(); e.returnValue = ''; } });
 
 /* atalhos de teclado (PC ou controle Bluetooth) */
 document.addEventListener('keydown', e => {
