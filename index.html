@@ -215,7 +215,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   </div>
   <button id="goFloat" class="btn ghost" style="width:100%" hidden>Janela flutuante (por cima do Instagram)</button>
   <p class="note">O texto aparece só na sua tela. Ele não sai no vídeo.</p>
-  <p class="ver">Versão 24</p>
+  <p class="ver">Versão 27</p>
 </section>
 
 <!-- ===== Tela 2: teleprompter ===== -->
@@ -975,7 +975,10 @@ function toPrompter(withCam) {
 function toSetup() { if (recState !== 'idle') return; stopAll(); stopCamera(); keepAwake(false); show('setup'); loadDoc(); }
 function begin(withCam) {
   if (!el.script.value.trim()) { toast('Cole ou digite o texto primeiro.'); el.script.focus(); return; }
-  toPrompter(withCam); // (não entra mais em tela cheia: o Android mostrava o aviso "deslize para sair da tela cheia")
+  // Tela cheia só dentro do app Android: lá é o único jeito de o texto subir até o teto (por trás da câmera).
+  // No navegador não precisa (o Chrome já desenha até o topo) e assim não aparece o aviso "deslize para sair".
+  if (inAndroidApp) goFull();
+  toPrompter(withCam);
 }
 $('#go').onclick = () => begin(true);
 $('#goText').onclick = () => begin(false);
