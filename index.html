@@ -50,6 +50,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .consent{display:flex;gap:12px;align-items:flex-start;font-size:14px;color:var(--ink);line-height:1.45;cursor:pointer}
 .consent input{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:var(--accent)}
 #gErr{margin:0;color:#ff8a80;font-size:14px;text-align:center;min-height:20px}
+.ghelp{margin:0;color:var(--mute);font-size:13px;text-align:center}
 
 /* ---------- tela do roteiro ---------- */
 #setup{display:flex;flex-direction:column;gap:12px;max-width:720px;margin:0 auto;padding:calc(var(--st) + 22px) 20px calc(var(--sb) + 18px)}
@@ -189,11 +190,10 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   <h2>Teleprompter</h2>
   <p class="gsub">Acesso exclusivo para membros</p>
   <form id="gForm" novalidate style="display:flex;flex-direction:column;gap:14px">
-    <div class="field"><label for="gZap">Seu WhatsApp com DDD</label><input id="gZap" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="(11) 98765-4321" maxlength="16"></div>
-    <div class="field"><label for="gPass">Senha de acesso</label><input id="gPass" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Digite a senha"></div>
-    <label class="consent"><input type="checkbox" id="gOk"><span>Ao entrar, você concorda em receber contato do Clube Digital Flix pelo WhatsApp</span></label>
+    <div class="field"><label for="gMail">E-mail usado na compra</label><input id="gMail" type="email" inputmode="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="seuemail@exemplo.com"></div>
     <p id="gErr" role="alert"></p>
     <button class="btn main" type="submit" id="gGo">Entrar</button>
+    <p class="ghelp">Use o mesmo e-mail da sua compra na Hotmart.</p>
   </form>
 </section>
 
@@ -218,7 +218,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   </div>
   <button id="goFloat" class="btn ghost" style="width:100%" hidden>Janela flutuante (por cima do Instagram)</button>
   <p class="note">O texto aparece só na sua tela. Ele não sai no vídeo.</p>
-  <p class="ver">Versão 29</p>
+  <p class="ver">Versão 30</p>
 </section>
 
 <!-- ===== Tela 2: teleprompter ===== -->
@@ -1044,42 +1044,75 @@ document.addEventListener('keydown', e => {
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); }); }).catch(() => {}); // procura versão nova ao voltar para o app
 
-/* ================= entrada (WhatsApp + senha) ================= */
-// Os acessos vão para a planilha do Google (Apps Script). A senha é igual para todos.
+/* ================= entrada (e-mail da compra na Hotmart) ================= */
+// A planilha de acesso (Apps Script, arquivo planilha-acesso/Codigo.gs) recebe as compras da Hotmart
+// e responde se o e-mail está ativo. Cada e-mail pode usar no máximo 2 aparelhos.
+const ACCESS_URL = 'https://script.google.com/macros/s/AKfycbwtRy6prD842eRlC2uSpCfkEASMA-O6TvcgrP2WT435h3IgaKkW6YWwwNOtZH_ShuBz/exec';
+// Quem entrou antes desta versão (WhatsApp + senha igual para todos) continua entrando.
+const LEGADO_OK = true;
 const SHEET_URL = 'https://script.google.com/macros/s/AKfycbxJE__v0OkR-IDM9aSt9IjWZF4EwtNSTxKU33T3QtCocVEoDI-pQK_mERv4L3bL-RV_/exec';
-const PASS = 'clubedigitalflix';
-const normPass = v => v.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, '').toLowerCase();
-const digits = v => v.replace(/\D/g, '');
-function fmtZap(d) {
-  if (d.length <= 2) return d ? '(' + d : '';
-  if (d.length <= 6) return '(' + d.slice(0, 2) + ') ' + d.slice(2);
-  if (d.length <= 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
-  return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7, 11);
-}
-const device = () => isIOS ? 'iPhone' : /Android/i.test(navigator.userAgent) ? 'Android' : 'Computador';
-async function sendLead(a) {
+const device = () => isIOS ? 'iPhone' : /Android/i.test(navigator.userAgent) ? (inAndroidApp ? 'Android (app)' : 'Android') : 'Computador';
+const devId = () => {
+  let d = store.get('dev', '');
+  if (!d) { d = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)); store.set('dev', d); }
+  return d;
+};
+async function sendLead(a) { // (versões antigas) envio do WhatsApp que ficou pendente
   try {
     await fetch(SHEET_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ whatsapp: a.zap, aparelho: device() }) });
     a.sent = true; store.set('auth', a);
-  } catch (e) { /* sem internet: tenta de novo na próxima abertura */ }
+  } catch (e) {}
 }
-const gZap = $('#gZap'), gErr = $('#gErr');
-gZap.addEventListener('input', () => { gZap.value = fmtZap(digits(gZap.value).slice(0, 11)); });
-$('#gForm').addEventListener('submit', e => {
+async function askAccess(email) {
+  const r = await fetch(ACCESS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ acao: 'entrar', email, aparelho: devId(), descricao: device() }) });
+  return r.json();
+}
+const NO_ACCESS = {
+  email: 'Digite um e-mail válido.',
+  nao_encontrado: 'Não encontramos uma compra com esse e-mail. Confira se é o mesmo e-mail usado na Hotmart.',
+  inativo: 'Sua assinatura não está ativa. Renove seu acesso para continuar usando o Teleprompter.',
+  limite: 'Este e-mail já está sendo usado em 2 aparelhos. Fale com o suporte para liberar um novo aparelho.'
+};
+const gMail = $('#gMail'), gErr = $('#gErr'), gGo = $('#gGo');
+let gBusy = false;
+$('#gForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const zap = digits(gZap.value);
+  if (gBusy) return;
+  const email = gMail.value.trim().toLowerCase();
   gErr.textContent = '';
-  if (zap.length < 10 || zap.length > 11 || /^0/.test(zap)) { gErr.textContent = 'Digite seu WhatsApp com DDD, por exemplo (11) 98765-4321.'; gZap.focus(); return; }
-  if (normPass($('#gPass').value) !== PASS) { gErr.textContent = 'Senha incorreta. Confira e tente de novo.'; $('#gPass').focus(); return; }
-  if (!$('#gOk').checked) { gErr.textContent = 'Marque a caixinha para continuar.'; return; }
-  const a = { zap, at: Date.now(), sent: false };
-  store.set('auth', a); sendLead(a);
-  show('setup'); toast('Acesso liberado!');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { gErr.textContent = NO_ACCESS.email; gMail.focus(); return; }
+  if (!ACCESS_URL) { gErr.textContent = 'Acesso em configuração. Tente de novo mais tarde.'; return; }
+  gBusy = true; gGo.disabled = true; gGo.textContent = 'Conferindo…';
+  try {
+    const r = await askAccess(email);
+    if (r && r.ok) {
+      auth = { email, at: Date.now(), chk: Date.now() }; store.set('auth', auth);
+      show('setup'); toast(r.nome ? `Acesso liberado! Bem-vindo(a), ${r.nome}.` : 'Acesso liberado!');
+    } else gErr.textContent = NO_ACCESS[r && r.motivo] || 'Não foi possível liberar o acesso. Tente de novo.';
+  } catch (err) {
+    gErr.textContent = 'Sem conexão com a internet. Confira e tente de novo.';
+  }
+  gBusy = false; gGo.disabled = false; gGo.textContent = 'Entrar';
 });
-const auth = store.get('auth', null);
-if (auth && auth.zap && !auth.sent) sendLead(auth); // envio que ficou pendente (estava sem internet)
+let auth = store.get('auth', null);
+if (auth && auth.zap && !auth.email && !auth.sent) sendLead(auth);
+const hasAccess = a => !!(a && (a.email || (LEGADO_OK && a.zap)));
+// De tempos em tempos (com internet), confere se a assinatura continua ativa.
+// Sem internet o app continua funcionando normalmente.
+async function recheck() {
+  if (!auth || !auth.email || !ACCESS_URL || Date.now() - (auth.chk || 0) < 6 * 3600e3) return;
+  try {
+    const r = await askAccess(auth.email);
+    if (r && r.ok) { auth.chk = Date.now(); store.set('auth', auth); return; }
+    if (r && NO_ACCESS[r.motivo] && recState === 'idle' && !el.setup.hidden) {
+      store.set('auth', null); auth = null;
+      gMail.value = ''; gErr.textContent = NO_ACCESS[r.motivo]; show('gate');
+    }
+  } catch (e) {}
+}
 
-applyS(); loadDoc(); show(auth && auth.zap ? 'setup' : 'gate'); updateFs();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) recheck(); });
+applyS(); loadDoc(); show(hasAccess(auth) ? 'setup' : 'gate'); updateFs(); recheck();
 })();
 </script>
 </body>
