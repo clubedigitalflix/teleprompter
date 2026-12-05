@@ -42,7 +42,7 @@ o texto fica salvo no próprio aparelho e o vídeo é gravado localmente.
 
 A câmera só funciona em `https://` — o GitHub Pages já entrega assim.
 
-Ao publicar mudanças, aumente a versão em `sw.js` (`teleprompter-v13` → `v14`, e assim por diante) para os
+Ao publicar mudanças, aumente a versão em `sw.js` (`teleprompter-v14` → `v15`, e assim por diante) para os
 celulares pegarem a versão nova.
 
 ## Arquivos
@@ -52,6 +52,6 @@ celulares pegarem a versão nova.
 | `index.html` | O app inteiro (HTML, CSS e JavaScript) |
 | `manifest.webmanifest` | Nome, cores e ícones para instalar como app |
 | `sw.js` | Cache para abrir sem internet |
-| `mp4fix.js` | Converte o vídeo gravado em MP4 padrão (compatível com CapCut e outros editores) |
+| `mp4fix.js` | Converte o vídeo gravado em MP4 padrão, com os quadros em ritmo regular (roda liso na galeria e no CapCut) |
 | `icon.svg`, `icon-*.png` | Ícones |
 | `logo.png` | Logo do Clube Digital Flix na tela inicial |

@@ -73,6 +73,41 @@
     return dv.getUint32(b.start + b.hdr + 4 + (v === 1 ? 16 : 8));
   }
 
+  /* ---------- ritmo dos quadros ----------
+   * O vídeo gravado pelo navegador vem com o tempo entre quadros irregular
+   * (ex.: 50 ms, 16 ms, 33 ms…). Editores como o CapCut corrigem sozinhos, mas a
+   * galeria do celular toca do jeito que veio e parece travado. Aqui cada quadro é
+   * encaixado na grade regular mais próxima (ex.: a cada 1/30 s), sem mudar a
+   * duração total, então o som continua sincronizado. */
+  function isVideo(t) {
+    const hdlr = path(t.trak, 'mdia', 'hdlr');
+    return !!hdlr && t.u8 && td.decode(t.u8.subarray(hdlr.start + hdlr.hdr + 8, hdlr.start + hdlr.hdr + 12)) === 'vide';
+  }
+  function evenOut(s) {
+    if (s.length < 10 || s.some(x => x.cto)) return; // com quadros B não mexe
+    const orig = []; let total = 0;
+    for (const x of s) { orig.push(total); total += x.dur; }
+    // duração típica de um quadro (ex.: 1/30 s), robusta a quadros alternando rápido/devagar
+    const pairs = [];
+    for (let i = 0; i + 2 < orig.length; i++) pairs.push((orig[i + 2] - orig[i]) / 2);
+    pairs.sort((a, b) => a - b);
+    const P = Math.round(pairs[pairs.length >> 1]);
+    if (!(P >= 2)) return;
+    // cada quadro avança um número inteiro de "passos", o mais perto possível do tempo real
+    const out = [0];
+    for (let i = 1; i < s.length; i++) {
+      const prev = out[i - 1];
+      const m = Math.round((orig[i] - prev) / P);
+      // quadro adiantado: ocupa o próximo passo; se já estiver muito à frente do tempo real, meio passo
+      const t = m >= 1 ? prev + m * P : (prev + P - orig[i] > 1.5 * P ? prev + Math.round(P / 2) : prev + P);
+      if (Math.abs(t - orig[i]) > 3 * P) return; // sairia de sincronia (>~100 ms): deixa como veio
+      out.push(t);
+    }
+    const last = s.length - 1;
+    for (let i = 0; i < last; i++) s[i].dur = out[i + 1] - out[i];
+    s[last].dur = Math.max(P, total - out[last]);
+  }
+
   /* ---------- conversão ---------- */
   function remux(u8) {
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
@@ -88,7 +123,7 @@
       if (!tkhd || !mdhd) continue;
       const v = u8[tkhd.start + tkhd.hdr];
       const id = dv.getUint32(tkhd.start + tkhd.hdr + 4 + (v === 1 ? 16 : 8));
-      tracks.set(id, { id, trak, tkhd, mdhd, ts: timescaleOf(u8, mdhd), samples: [], chunks: [], startDts: null, nextDts: 0, def: {} });
+      tracks.set(id, { id, trak, tkhd, mdhd, ts: timescaleOf(u8, mdhd), u8, samples: [], chunks: [], startDts: null, nextDts: 0, def: {} });
     }
     // padrões do trex
     for (const trex of findAll(path(moov, 'mvex') && path(moov, 'mvex').kids, 'trex')) {
@@ -153,6 +188,7 @@
     for (const t of live) {
       const s = t.samples;
       for (let i = 0; i < s.length; i++) if (!s[i].dur) s[i].dur = i ? s[i - 1].dur : (s[i + 1] ? s[i + 1].dur : 1);
+      if (isVideo(t)) evenOut(s);
     }
 
     const mvhd = find(moov.kids, 'mvhd');
