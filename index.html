@@ -442,7 +442,8 @@ $('#bTop').onclick = goTop;
 // linha que ela está lendo fique na 1ª linha do topo (colada na câmera). Quando ela fala a
 // última palavra de um parágrafo, o próximo parágrafo já sobe para o topo.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const READ_LINES = 0;
+const READ_LINES = 0;   // linha lida: 1ª linha do topo
+const PARA_LINES = 1;   // parágrafo novo: entra 1 linha abaixo do topo
 let words = [], cursor = -1, saidUpTo = -1, listening = false, recog = null, voiceTarget = 0, vraf = 0, vlast = 0, netErrs = 0;
 const norm = w => w.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 function buildWords(text) {
@@ -502,8 +503,10 @@ function follow(transcript) {
 function moveTo(i) {
   cursor = i; markSaid(i);
   // terminou o parágrafo? já sobe o próximo para o topo, para a pessoa não ficar olhando para baixo
-  const anchor = words[i].paraEnd && words[i + 1] ? words[i + 1] : words[i];
-  voiceTarget = Math.max(0, Math.min(maxOff(), anchor.el.offsetTop - lineH() * READ_LINES));
+  // (o parágrafo novo para 1 linha abaixo do topo, para não ficar escondido atrás do relógio)
+  const jump = words[i].paraEnd && words[i + 1];
+  const anchor = jump ? words[i + 1] : words[i];
+  voiceTarget = Math.max(0, Math.min(maxOff(), anchor.el.offsetTop - lineH() * (jump ? PARA_LINES : READ_LINES)));
   if (!vraf) { vlast = performance.now(); vraf = requestAnimationFrame(vframe); }
 }
 function vframe(t) { // desliza suave até a linha certa
