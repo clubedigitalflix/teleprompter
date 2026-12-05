@@ -200,8 +200,9 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
     <button id="goText" class="btn ghost">Só texto</button>
     <button id="go" class="btn main">Abrir câmera</button>
   </div>
+  <button id="goFloat" class="btn ghost" style="width:100%" hidden>Janela flutuante (por cima do Instagram)</button>
   <p class="note">O texto aparece só na sua tela. Ele não sai no vídeo.</p>
-  <p class="ver">Versão 18</p>
+  <p class="ver">Versão 20</p>
 </section>
 
 <!-- ===== Tela 2: teleprompter ===== -->
@@ -872,6 +873,16 @@ function begin(withCam) {
 }
 $('#go').onclick = () => begin(true);
 $('#goText').onclick = () => begin(false);
+/* Janela flutuante: só existe no app Android (ele abre o site com ?app=android).
+   O roteiro vai direto para o app instalado no celular; nada passa pela internet. */
+const inAndroidApp = new URLSearchParams(location.search).get('app') === 'android';
+if (inAndroidApp) $('#goFloat').hidden = false;
+$('#goFloat').onclick = () => {
+  const t = el.script.value.replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  if (!t) { toast('Cole ou digite o texto primeiro.'); el.script.focus(); return; }
+  const q = 't=' + encodeURIComponent(t) + '&s=' + S.speed + '&f=' + S.font;
+  location.href = 'intent://overlay?' + q + '#Intent;scheme=cdfteleprompter;package=com.clubedigitalflix.teleprompter;end';
+};
 $('#bEdit').onclick = () => { if (recState !== 'idle') { toast('Pare a gravação antes de editar o texto.'); return; } toSetup(); };
 $('#errBack').onclick = toSetup;
 $('#bAgain').onclick = async () => { if (clip && !clip.saved && !(await ask('Descartar este vídeo e gravar de novo?'))) return; toPrompter(true); };
