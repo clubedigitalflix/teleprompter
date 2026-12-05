@@ -89,11 +89,11 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 #scroller{padding-top:max(0px,min(calc(var(--font) * var(--lh) * var(--lead)),calc(var(--ph) * 1dvh - 6px - var(--font) * var(--lh) * 2.5)));font-size:var(--font);line-height:var(--lh);font-weight:600;white-space:pre-wrap;overflow-wrap:break-word;text-align:var(--align);text-shadow:0 1px 3px rgba(0,0,0,.9);will-change:transform}
 .cue{position:absolute;left:8px;top:calc(6px + var(--font) * var(--lh) / 2 - 7px);border:7px solid transparent;border-left:10px solid var(--accent);border-right:0;pointer-events:none}
 .mirrortext .cue{left:auto;right:8px;border-left:0;border-right:10px solid var(--accent)}
-/* modo voz: a linha lida fica na 2ª linha a partir do topo; o que já foi dito fica apagado */
+/* modo voz: a linha lida fica na 1ª linha do topo; o que já foi dito fica apagado */
 #scroller{position:relative}
 .w{transition:opacity .35s}
 .w.said{opacity:.35}
-.voice .cue{top:calc(6px + var(--font) * var(--lh) * 1.5 - 7px)}
+.voice .cue{top:calc(6px + var(--font) * var(--lh) * .5 - 7px)}
 .pill.tog{gap:6px;height:42px;padding:0 14px 0 12px;font-size:14px;font-weight:600;color:#fff}
 .pill.tog svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .pill.tog[aria-pressed=true]{background:var(--accent);color:#06201c;border-color:var(--accent)}
@@ -439,9 +439,10 @@ $('#bTop').onclick = goTop;
 
 /* ================= acompanhar a voz ================= */
 // O app ouve a pessoa, acha no roteiro as palavras faladas e rola o texto para que a
-// linha que ela está lendo fique na 2ª linha a partir do topo (perto da câmera).
+// linha que ela está lendo fique na 1ª linha do topo (colada na câmera). Quando ela fala a
+// última palavra de um parágrafo, o próximo parágrafo já sobe para o topo.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const READ_LINES = 1;
+const READ_LINES = 0;
 let words = [], cursor = -1, saidUpTo = -1, listening = false, recog = null, voiceTarget = 0, vraf = 0, vlast = 0, netErrs = 0;
 const norm = w => w.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 function buildWords(text) {
@@ -449,7 +450,11 @@ function buildWords(text) {
   const frag = document.createDocumentFragment();
   for (const tok of text.split(/(\s+)/)) {
     if (!tok) continue;
-    if (/^\s+$/.test(tok)) { frag.appendChild(document.createTextNode(tok)); continue; }
+    if (/^\s+$/.test(tok)) {
+      frag.appendChild(document.createTextNode(tok));
+      if (/\n/.test(tok) && words.length) words[words.length - 1].paraEnd = true; // última palavra do parágrafo
+      continue;
+    }
     const sp = document.createElement('span'); sp.className = 'w'; sp.textContent = tok; frag.appendChild(sp);
     const n = norm(tok); if (n) words.push({ el: sp, n });
   }
@@ -496,7 +501,9 @@ function follow(transcript) {
 }
 function moveTo(i) {
   cursor = i; markSaid(i);
-  voiceTarget = Math.max(0, Math.min(maxOff(), words[i].el.offsetTop - lineH() * READ_LINES));
+  // terminou o parágrafo? já sobe o próximo para o topo, para a pessoa não ficar olhando para baixo
+  const anchor = words[i].paraEnd && words[i + 1] ? words[i + 1] : words[i];
+  voiceTarget = Math.max(0, Math.min(maxOff(), anchor.el.offsetTop - lineH() * READ_LINES));
   if (!vraf) { vlast = performance.now(); vraf = requestAnimationFrame(vframe); }
 }
 function vframe(t) { // desliza suave até a linha certa
