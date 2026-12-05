@@ -89,6 +89,16 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 #scroller{padding-top:max(0px,min(calc(var(--font) * var(--lh) * var(--lead)),calc(var(--ph) * 1dvh - 6px - var(--font) * var(--lh) * 2.5)));font-size:var(--font);line-height:var(--lh);font-weight:600;white-space:pre-wrap;overflow-wrap:break-word;text-align:var(--align);text-shadow:0 1px 3px rgba(0,0,0,.9);will-change:transform}
 .cue{position:absolute;left:8px;top:calc(6px + var(--font) * var(--lh) / 2 - 7px);border:7px solid transparent;border-left:10px solid var(--accent);border-right:0;pointer-events:none}
 .mirrortext .cue{left:auto;right:8px;border-left:0;border-right:10px solid var(--accent)}
+/* modo voz: a linha lida fica na 2ª linha a partir do topo; o que já foi dito fica apagado */
+#scroller{position:relative}
+.w{transition:opacity .35s}
+.w.said{opacity:.35}
+.voice .cue{top:calc(6px + var(--font) * var(--lh) * 1.5 - 7px)}
+.pill.tog{gap:6px;height:42px;padding:0 14px 0 12px;font-size:14px;font-weight:600;color:#fff}
+.pill.tog svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pill.tog[aria-pressed=true]{background:var(--accent);color:#06201c;border-color:var(--accent)}
+.pill.tog i{display:none;width:9px;height:9px;border-radius:50%;background:var(--red);animation:blink 1s steps(2) infinite}
+.pill.tog.live i{display:block}
 #prog{position:absolute;left:0;top:0;height:3px;background:var(--accent);width:0;pointer-events:none;opacity:.85}
 #cd{position:absolute;left:50%;top:58%;transform:translate(-50%,-50%);font-size:150px;font-weight:700;line-height:1;text-shadow:0 4px 30px rgba(0,0,0,.7);pointer-events:none}
 #cd.pop{animation:pop .9s ease-out both}
@@ -147,6 +157,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 6h16M4 12h11M4 18h14"/></symbol>
   <symbol id="i-set" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
   <symbol id="i-exitfs" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></symbol>
@@ -213,6 +224,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
       <div class="rng"><label for="rLh">Espaço entre linhas</label><output id="oLh"></output><input type="range" id="rLh" min="110" max="200" step="10"></div>
       <div class="rng"><label for="rOp">Escurecer fundo do texto</label><output id="oOp"></output><input type="range" id="rOp" min="0" max="100" step="5"></div>
       <div class="rng"><label for="rH">Altura da área do texto</label><output id="oH"></output><input type="range" id="rH" min="20" max="80" step="5"></div>
+      <div class="seg" data-k="follow" id="followSeg" hidden><span>Rolagem</span><button data-v="auto">Velocidade fixa</button><button data-v="voice">Acompanha a voz</button></div>
       <div class="seg" data-k="lead"><span>Espaço antes do texto</span><button data-v="0">Nenhum</button><button data-v="2">2 linhas</button><button data-v="4">4 linhas</button><button data-v="6">6 linhas</button></div>
       <div class="seg" data-k="align"><span>Alinhamento</span><button data-v="left">Esquerda</button><button data-v="center">Centro</button></div>
       <div class="seg" data-k="mirrorText"><span>Espelhar texto</span><button data-v="no">Não</button><button data-v="yes">Sim (vidro)</button></div>
@@ -223,7 +235,8 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
     </div>
     <div id="timer" hidden><i></i><span id="tTime">00:00</span></div>
     <div class="pills">
-      <div class="pill" aria-label="Velocidade"><button id="spDown" aria-label="Mais devagar">−</button><span id="spLbl">Vel 5</span><button id="spUp" aria-label="Mais rápido">+</button></div>
+      <button class="pill tog" id="bVoice" aria-pressed="false" hidden><i></i><svg><use href="#i-mic"/></svg><span>Voz</span></button>
+      <div class="pill" id="spPill" aria-label="Velocidade"><button id="spDown" aria-label="Mais devagar">−</button><span id="spLbl">Vel 5</span><button id="spUp" aria-label="Mais rápido">+</button></div>
       <div class="pill" aria-label="Tamanho da letra"><button id="fDown" aria-label="Letra menor">A−</button><button id="fUp" aria-label="Letra maior">A+</button></div>
       <button class="pill fs" data-fs hidden><svg><use href="#i-exitfs"/></svg><span>Sair da tela cheia</span></button>
     </div>
@@ -262,7 +275,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('tpx.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('tpx.' + k, JSON.stringify(v)); } catch (e) {} }
 };
-const DEF = { speed: 5, font: 36, lh: 140, opacity: 50, height: 40, align: 'left', mirrorText: 'no', countdown: '3', lead: '4', fit: 'contain', frame: 'tall', facing: 'user' };
+const DEF = { speed: 5, font: 36, lh: 140, opacity: 50, height: 40, align: 'left', mirrorText: 'no', countdown: '3', lead: '4', follow: 'auto', fit: 'contain', frame: 'tall', facing: 'user' };
 const S = Object.assign({}, DEF, store.get('settings', {}));
 // v2: câmera ampla por padrão (antes a imagem vinha cortada e parecia perto demais)
 // v3: grava em 9:16 recortando o sensor inteiro (o 9:16 mais aberto possível)
@@ -365,6 +378,7 @@ for (const g of document.querySelectorAll('.seg')) g.addEventListener('click', e
   if (camKey && recState !== 'idle') { toast('Pare a gravação antes de trocar a câmera.'); return; }
   S[k] = v; applyS();
   if (k === 'lead') { off = 0; clampOff(); }
+  if (k === 'follow') { stopAll(); updatePlayBtn(); }
   if (k === 'frame') setupCrop(); // mesmo sensor, só muda o recorte
   else if (camKey && !textOnly) startCamera();
 });
@@ -397,31 +411,156 @@ function frame(t) {
 }
 function setPlay(p) {
   playing = p;
-  el.bPlay.setAttribute('aria-pressed', String(p));
-  el.bPlay.querySelector('span').textContent = p ? 'Pausar' : 'Rolar';
-  el.bPlay.querySelector('use').setAttribute('href', p ? '#i-pause' : '#i-play');
+  updatePlayBtn();
   if (p) {
     if (off >= maxOff() - 1) { off = 0; paint(); }
     last = performance.now();
     if (!raf) raf = requestAnimationFrame(frame);
   }
 }
-el.bPlay.onclick = () => setPlay(!playing);
-$('#bTop').onclick = () => { off = 0; paint(); };
+function updatePlayBtn() {
+  const voice = S.follow === 'voice', on = voice ? listening : playing;
+  el.bPlay.setAttribute('aria-pressed', String(on));
+  el.bPlay.querySelector('span').textContent = on ? 'Pausar' : voice ? 'Ouvir' : 'Rolar';
+  el.bPlay.querySelector('use').setAttribute('href', on ? '#i-pause' : voice ? '#i-mic' : '#i-play');
+  const bv = $('#bVoice');
+  bv.setAttribute('aria-pressed', String(voice));
+  bv.classList.toggle('live', listening);
+  bv.querySelector('span').textContent = listening ? 'Ouvindo' : 'Voz';
+  $('#spPill').hidden = voice;
+  el.prompter.classList.toggle('voice', voice);
+}
+/* liga/desliga: rolagem automática ou acompanhar a voz */
+function togglePlay() { if (S.follow === 'voice') { listening ? stopListening() : startListening(); } else setPlay(!playing); }
+function stopAll() { setPlay(false); stopListening(); }
+el.bPlay.onclick = togglePlay;
+function goTop() { off = 0; voiceTarget = 0; cursor = -1; markSaid(-1); paint(); }
+$('#bTop').onclick = goTop;
+
+/* ================= acompanhar a voz ================= */
+// O app ouve a pessoa, acha no roteiro as palavras faladas e rola o texto para que a
+// linha que ela está lendo fique na 2ª linha a partir do topo (perto da câmera).
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const READ_LINES = 1;
+let words = [], cursor = -1, saidUpTo = -1, listening = false, recog = null, voiceTarget = 0, vraf = 0, vlast = 0, netErrs = 0;
+const norm = w => w.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+function buildWords(text) {
+  el.scroller.textContent = ''; words = []; cursor = -1; saidUpTo = -1;
+  const frag = document.createDocumentFragment();
+  for (const tok of text.split(/(\s+)/)) {
+    if (!tok) continue;
+    if (/^\s+$/.test(tok)) { frag.appendChild(document.createTextNode(tok)); continue; }
+    const sp = document.createElement('span'); sp.className = 'w'; sp.textContent = tok; frag.appendChild(sp);
+    const n = norm(tok); if (n) words.push({ el: sp, n });
+  }
+  el.scroller.appendChild(frag);
+}
+function markSaid(upTo) {
+  for (let i = saidUpTo + 1; i <= upTo && i < words.length; i++) words[i].el.classList.add('said');
+  for (let i = upTo + 1; i <= saidUpTo && i < words.length; i++) words[i].el.classList.remove('said');
+  saidUpTo = upTo;
+}
+// semelhança entre a palavra ouvida e a do roteiro (aceita pequenas diferenças do reconhecimento)
+function lev1(a, b) { // distância de edição <= 1?
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, d = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++d > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return d + (a.length - i) + (b.length - j) <= 1;
+}
+function sim(a, b) {
+  const w = Math.min(a.length, b.length) <= 2 ? 0.3 : 1; // "a", "o", "de" valem pouco
+  if (a === b) return w;
+  if (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a))) return 0.8;
+  if (a.length >= 5 && lev1(a, b)) return 0.8;
+  return 0;
+}
+function follow(transcript) {
+  const heard = transcript.split(/\s+/).map(norm).filter(Boolean).slice(-8);
+  if (!heard.length || !words.length) return;
+  let best = -1, bestScore = 0;
+  const from = Math.max(0, cursor - 2), to = Math.min(words.length - 1, cursor + 40);
+  for (let j = from; j <= to; j++) {
+    let score = 0;
+    for (let t = 0; t < heard.length && j - t >= 0; t++) {
+      const h = heard[heard.length - 1 - t];
+      score += Math.max(sim(h, words[j - t].n), j - t - 1 >= 0 ? sim(h, words[j - t - 1].n) * 0.7 : 0, j - t + 1 < words.length ? sim(h, words[j - t + 1].n) * 0.7 : 0);
+    }
+    score -= Math.max(0, j - cursor) * 0.02; // prefere o trecho logo à frente
+    if (score > bestScore) { bestScore = score; best = j; }
+  }
+  if (best > cursor && bestScore >= 1.2) moveTo(best);
+}
+function moveTo(i) {
+  cursor = i; markSaid(i);
+  voiceTarget = Math.max(0, Math.min(maxOff(), words[i].el.offsetTop - lineH() * READ_LINES));
+  if (!vraf) { vlast = performance.now(); vraf = requestAnimationFrame(vframe); }
+}
+function vframe(t) { // desliza suave até a linha certa
+  vraf = 0;
+  const dt = Math.min(0.1, (t - vlast) / 1000); vlast = t;
+  const d = voiceTarget - off;
+  if (Math.abs(d) < 0.5) { off = voiceTarget; paint(); return; }
+  off += d * Math.min(1, dt * 5); paint();
+  vraf = requestAnimationFrame(vframe);
+}
+function cursorFromOff() { // depois de arrastar o texto com o dedo
+  const y = off + lineH() * READ_LINES;
+  let i = 0; while (i < words.length && words[i].el.offsetTop < y - 2) i++;
+  cursor = i - 1; markSaid(cursor); voiceTarget = off;
+}
+function startListening() {
+  if (!SR) { toast('Este navegador não tem reconhecimento de voz. Use a rolagem por velocidade.'); return; }
+  if (listening) return;
+  listening = true; netErrs = 0; setPlay(false); updatePlayBtn(); runRecog();
+}
+function stopListening() {
+  listening = false;
+  if (recog) { const r = recog; recog = null; try { r.abort(); } catch (e) {} }
+  updatePlayBtn();
+}
+function runRecog() {
+  const r = new SR();
+  r.lang = 'pt-BR'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+  r.onresult = e => {
+    netErrs = 0;
+    let txt = '';
+    for (let i = Math.max(0, e.results.length - 3); i < e.results.length; i++) txt += ' ' + e.results[i][0].transcript;
+    follow(txt);
+  };
+  r.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { stopListening(); toast('Permita o microfone para o texto acompanhar sua voz.'); }
+    else if (e.error === 'network' && ++netErrs >= 3) { stopListening(); toast('O modo voz precisa de internet.'); }
+  };
+  r.onend = () => { if (recog === r) recog = null; if (listening) setTimeout(() => { if (listening && !recog) runRecog(); }, 120); };
+  recog = r;
+  // Navegadores novos aceitam ouvir o mesmo microfone da gravação; os outros ignoram o parâmetro.
+  const track = stream && stream.getAudioTracks()[0];
+  try { if (track && track.readyState === 'live') r.start(track); else r.start(); }
+  catch (e) { try { r.start(); } catch (e2) { stopListening(); } }
+}
+if (SR) { $('#bVoice').hidden = false; $('#followSeg').hidden = false; }
+else S.follow = 'auto';
+$('#bVoice').onclick = () => { stopAll(); S.follow = S.follow === 'voice' ? 'auto' : 'voice'; applyS(); updatePlayBtn(); if (S.follow === 'voice') toast('Toque em Ouvir ou em Gravar e comece a ler.'); };
 el.panel.addEventListener('pointerdown', e => { drag = { y: e.clientY, o: off, moved: false, was: playing }; try { el.panel.setPointerCapture(e.pointerId); } catch (x) {} });
 el.panel.addEventListener('pointermove', e => {
   if (!drag) return;
   const dy = e.clientY - drag.y;
   if (!drag.moved && Math.abs(dy) > 8) { drag.moved = true; if (playing) setPlay(false); }
-  if (drag.moved) { off = Math.min(maxOff(), Math.max(0, drag.o - dy)); paint(); }
+  if (drag.moved) { off = Math.min(maxOff(), Math.max(0, drag.o - dy)); voiceTarget = off; paint(); }
 });
 el.panel.addEventListener('pointerup', () => {
   if (!drag) return;
-  if (!drag.moved) { openSheet(false); setPlay(!playing); } else if (drag.was) setPlay(true);
+  if (!drag.moved) { openSheet(false); togglePlay(); }
+  else if (S.follow === 'voice') cursorFromOff();
+  else if (drag.was) setPlay(true);
   drag = null;
 });
 el.panel.addEventListener('pointercancel', () => { drag = null; });
-el.panel.addEventListener('wheel', e => { off = Math.min(maxOff(), Math.max(0, off + e.deltaY)); paint(); }, { passive: true });
+el.panel.addEventListener('wheel', e => { off = Math.min(maxOff(), Math.max(0, off + e.deltaY)); paint(); if (S.follow === 'voice') cursorFromOff(); }, { passive: true });
 addEventListener('resize', clampOff);
 
 /* ================= câmera ================= */
@@ -544,10 +683,10 @@ async function onRec() {
   if (!stream) { toast(textOnly ? 'No modo só texto dá para ensaiar, mas não gravar.' : 'A câmera ainda não abriu.'); return; }
   if (pickType() === null) { toast('Este navegador não grava vídeo. Use Chrome ou Safari.'); return; }
   openSheet(false);
-  if (off >= maxOff() - 1) { off = 0; paint(); }
+  if (off >= maxOff() - 1) goTop();
   const n = +S.countdown;
   if (n > 0) {
-    const tok = ++cdTok; setRecUI('countdown'); setPlay(false);
+    const tok = ++cdTok; setRecUI('countdown'); stopAll();
     for (let i = n; i > 0; i--) {
       el.cd.textContent = i; el.cd.hidden = false; el.cd.classList.remove('pop'); void el.cd.offsetWidth; el.cd.classList.add('pop');
       await sleep(1000);
@@ -570,12 +709,12 @@ function startRec() {
   try { rec.start(1000); } catch (e) { setRecUI('idle'); toast('Não foi possível começar a gravar.'); return; }
   t0 = performance.now(); setRecUI('recording'); $('#tTime').textContent = '00:00';
   tick = setInterval(() => { $('#tTime').textContent = fmt((performance.now() - t0) / 1000); }, 250);
-  setPlay(true);
+  if (S.follow === 'voice') startListening(); else setPlay(true);
 }
 function stopRec() {
   if (!rec || rec.state === 'inactive') return;
   clearInterval(tick); dur = (performance.now() - t0) / 1000;
-  setPlay(false); rec.stop(); setRecUI('idle');
+  stopAll(); rec.stop(); setRecUI('idle');
 }
 const shareOK = () => { try { return !!(clip && navigator.canShare && navigator.share && navigator.canShare({ files: [clip.file] })); } catch (e) { return false; } };
 async function finishRec() {
@@ -613,12 +752,12 @@ $('#bShare').onclick = share;
 /* ================= navegação ================= */
 function toPrompter(withCam) {
   el.play.pause();
-  el.scroller.textContent = el.script.value.replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
-  off = 0; setPlay(false); openSheet(false); setRecUI('idle'); el.err.hidden = true;
+  buildWords(el.script.value.replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim());
+  off = 0; voiceTarget = 0; stopAll(); openSheet(false); setRecUI('idle'); el.err.hidden = true;
   show('prompter'); setTextOnly(!withCam); applyS(); keepAwake(true);
   if (withCam && !stream) startCamera();
 }
-function toSetup() { if (recState !== 'idle') return; setPlay(false); stopCamera(); keepAwake(false); show('setup'); loadDoc(); }
+function toSetup() { if (recState !== 'idle') return; stopAll(); stopCamera(); keepAwake(false); show('setup'); loadDoc(); }
 function begin(withCam) {
   if (!el.script.value.trim()) { toast('Cole ou digite o texto primeiro.'); el.script.focus(); return; }
   goFull(); toPrompter(withCam);
@@ -631,7 +770,7 @@ $('#bAgain').onclick = async () => { if (clip && !clip.saved && !(await ask('Des
 $('#bText').onclick = async () => { if (clip && !clip.saved && !(await ask('Descartar este vídeo e voltar ao texto?'))) return; el.play.pause(); toSetup(); };
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { if (recState === 'recording') stopRec(); else if (recState === 'countdown') cancelCd(); }
+  if (document.hidden) { if (recState === 'recording') stopRec(); else if (recState === 'countdown') cancelCd(); stopListening(); }
   else if (!el.prompter.hidden) keepAwake(true);
 });
 addEventListener('beforeunload', e => { if (recState === 'recording' || (clip && !clip.saved && !el.review.hidden)) { e.preventDefault(); e.returnValue = ''; } });
@@ -640,12 +779,12 @@ addEventListener('beforeunload', e => { if (recState === 'recording' || (clip &&
 document.addEventListener('keydown', e => {
   if (el.prompter.hidden || e.target.closest('input,textarea')) return;
   const k = e.key;
-  if (e.code === 'Space' || k === 'Enter') { e.preventDefault(); setPlay(!playing); }
+  if (e.code === 'Space' || k === 'Enter') { e.preventDefault(); togglePlay(); }
   else if (k === 'ArrowDown' || k === 'PageDown') { e.preventDefault(); off = Math.min(maxOff(), off + lineH() * (k === 'PageDown' ? 3 : 1)); paint(); }
   else if (k === 'ArrowUp' || k === 'PageUp') { e.preventDefault(); off = Math.max(0, off - lineH() * (k === 'PageUp' ? 3 : 1)); paint(); }
   else if (k === 'ArrowRight' || k === '+' || k === '=') bump('speed', 1, 1, 20);
   else if (k === 'ArrowLeft' || k === '-') bump('speed', -1, 1, 20);
-  else if (k === 'Home') { off = 0; paint(); }
+  else if (k === 'Home') goTop();
   else if (k === 'r' || k === 'R') onRec();
   else if (k === 'Escape') { if (!el.sheet.hidden) openSheet(false); else if (recState === 'idle') toSetup(); }
 });
