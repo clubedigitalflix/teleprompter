@@ -215,7 +215,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   </div>
   <button id="goFloat" class="btn ghost" style="width:100%" hidden>Janela flutuante (por cima do Instagram)</button>
   <p class="note">O texto aparece só na sua tela. Ele não sai no vídeo.</p>
-  <p class="ver">Versão 22</p>
+  <p class="ver">Versão 23</p>
 </section>
 
 <!-- ===== Tela 2: teleprompter ===== -->
@@ -401,7 +401,9 @@ for (const g of document.querySelectorAll('.seg')) g.addEventListener('click', e
   S[k] = v; applyS();
   if (k === 'lead') { off = 0; clampOff(); }
   if (k === 'follow') { stopAll(); updatePlayBtn(); }
-  if (k === 'frame') setupCrop(); // mesmo sensor, só muda o recorte
+  if (k === 'frame') { // mesmo sensor, só muda o recorte (a câmera quadrada do iPhone 17 volta ao normal fora do deitado)
+    if (!textOnly && isSquare() && !wantSquare()) startCamera(); else { setupCrop(); if (!textOnly) fitSensor(); }
+  }
   else if (camKey && !textOnly) startCamera();
 });
 const bump = (k, d, min, max) => { S[k] = Math.min(max, Math.max(min, S[k] + d)); applyS(); clampOff(); };
@@ -723,7 +725,7 @@ function setupCrop() {
   const f = S.frame, parts = [];
   if ((f === 'tall' || f === 'both') && Math.abs(vw / vh - 9 / 16) >= 0.02) parts.push(['v', el.camc, cropRect(vw, vh, 9 / 16, 0.5)]);
   // deitado: com o celular em pé o rosto costuma ficar um pouco acima do meio, então o recorte sobe um pouco
-  if (f === 'land' || f === 'both') parts.push(['h', el.camh, cropRect(vw, vh, 16 / 9, vw < vh ? 0.4 : 0.5)]);
+  if (f === 'land' || f === 'both') parts.push(['h', el.camh, cropRect(vw, vh, 16 / 9, vw <= vh ? 0.4 : 0.5)]);
   if (!parts.length) return; // a câmera já entrega 9:16, ou formato 3:4 inteiro
   const me = crop = { raf: 0 };
   for (const [k, c, r] of parts) { c.width = r.W; c.height = r.H; me[k] = { r, ctx: c.getContext('2d', { alpha: false }), out: c.captureStream(30) }; }
@@ -807,6 +809,26 @@ async function startCamera() {
     const vt = s.getVideoTracks()[0], c = vt.getCapabilities && vt.getCapabilities();
     if (c && c.zoom && typeof c.zoom.min === 'number') await vt.applyConstraints({ advanced: [{ zoom: c.zoom.min }] });
   } catch (e) {}
+  if (my === camSeq) fitSensor();
+}
+// iPhone 17: a câmera da frente tem sensor quadrado. No Deitado / Os dois pede a imagem quadrada inteira,
+// assim o deitado fica bem mais aberto (e em Full HD). Em pé e 3:4 continuam com a câmera de sempre.
+const wantSquare = () => S.frame === 'land' || S.frame === 'both';
+const isSquare = () => { try { const s = stream.getVideoTracks()[0].getSettings(); return !!s.width && s.width === s.height; } catch (e) { return false; } };
+const sqFail = {};
+async function fitSensor() {
+  const t = stream && stream.getVideoTracks()[0];
+  if (!t || !t.applyConstraints || !wantSquare() || isSquare() || sqFail[S.facing]) return;
+  let c = null; try { c = t.getCapabilities && t.getCapabilities(); } catch (e) {}
+  if (!c || !c.width || !c.height || c.width.max !== c.height.max || c.width.max < 1920) return; // sem sensor quadrado
+  const s0 = t.getSettings(), my = camSeq;
+  try {
+    await t.applyConstraints({ width: { ideal: 2160 }, height: { ideal: 2160 }, aspectRatio: { exact: 1 }, frameRate: { ideal: 30 }, resizeMode: 'none' });
+  } catch (e) { sqFail[S.facing] = true; return; } // não aceitou: a câmera continua como estava
+  if (my !== camSeq) return;
+  const s = t.getSettings();
+  // só vale se ficou quadrada e MAIS larga que antes (senão seria só um recorte, mais fechado)
+  if (!(s.width && s.width === s.height && s.width > Math.min(s0.width || 0, s0.height || 0))) { sqFail[S.facing] = true; startCamera(); }
 }
 $('#retry').onclick = () => { store.set('camLevel.' + S.facing, 0); startCamera(); };
 $('#noCam').onclick = () => { el.err.hidden = true; setTextOnly(true); };
@@ -953,7 +975,7 @@ function toPrompter(withCam) {
 function toSetup() { if (recState !== 'idle') return; stopAll(); stopCamera(); keepAwake(false); show('setup'); loadDoc(); }
 function begin(withCam) {
   if (!el.script.value.trim()) { toast('Cole ou digite o texto primeiro.'); el.script.focus(); return; }
-  goFull(); toPrompter(withCam);
+  toPrompter(withCam); // (não entra mais em tela cheia: o Android mostrava o aviso "deslize para sair da tela cheia")
 }
 $('#go').onclick = () => begin(true);
 $('#goText').onclick = () => begin(false);
