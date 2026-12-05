@@ -200,7 +200,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
     <button id="go" class="btn main">Abrir câmera</button>
   </div>
   <p class="note">O texto aparece só na sua tela. Ele não sai no vídeo.</p>
-  <p class="ver">Versão 15</p>
+  <p class="ver">Versão 16</p>
 </section>
 
 <!-- ===== Tela 2: teleprompter ===== -->
@@ -526,11 +526,15 @@ function cursorFromOff() { // depois de arrastar o texto com o dedo
   let i = 0; while (i < words.length && words[i].el.offsetTop < y - 2) i++;
   cursor = i - 1; markSaid(cursor); voiceTarget = off;
 }
+// useTrack: tenta ouvir pelo mesmo microfone da gravação; se o celular não aceitar
+// (comum no Android), passa a usar o reconhecimento normal. failRuns: tentativas seguidas que deram erro.
+let useTrack = true, failRuns = 0, emptyTrackRuns = 0;
 function startListening() {
   if (!SR) { toast('Este navegador não tem reconhecimento de voz. Use a rolagem por velocidade.'); return; }
   if (listening) return;
-  listening = true; netErrs = 0; setPlay(false); updatePlayBtn(); runRecog();
+  listening = true; netErrs = 0; failRuns = 0; emptyTrackRuns = 0; setPlay(false); updatePlayBtn(); runRecog();
 }
+function voiceFail(msg) { stopListening(); toast(msg, 6000); }
 function stopListening() {
   listening = false;
   if (recog) { const r = recog; recog = null; try { r.abort(); } catch (e) {} }
@@ -539,22 +543,42 @@ function stopListening() {
 function runRecog() {
   const r = new SR();
   r.lang = 'pt-BR'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+  let got = false, err = '', usedTrack = false;
   r.onresult = e => {
-    netErrs = 0;
+    got = true; netErrs = 0; failRuns = 0; emptyTrackRuns = 0;
     let txt = '';
     for (let i = Math.max(0, e.results.length - 3); i < e.results.length; i++) txt += ' ' + e.results[i][0].transcript;
     follow(txt);
   };
   r.onerror = e => {
-    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { stopListening(); toast('Permita o microfone para o texto acompanhar sua voz.'); }
-    else if (e.error === 'network' && ++netErrs >= 3) { stopListening(); toast('O modo voz precisa de internet.'); }
+    err = e.error || 'erro';
+    if (err === 'not-allowed' && !usedTrack) return voiceFail('Permita o microfone para o texto acompanhar sua voz (toque no cadeado ao lado do endereço).');
+    if (err === 'network' && ++netErrs >= 3) return voiceFail('O modo voz precisa de internet.');
   };
-  r.onend = () => { if (recog === r) recog = null; if (listening) setTimeout(() => { if (listening && !recog) runRecog(); }, 120); };
+  r.onend = () => {
+    if (recog === r) recog = null;
+    if (!listening) return;
+    const real = err && err !== 'no-speech' && err !== 'aborted';
+    // ouvindo pelo microfone da gravação e nada chegou: o celular não aceita esse jeito, troca
+    if (usedTrack && !got && (real || ++emptyTrackRuns >= 2)) { useTrack = false; failRuns = 0; }
+    else if (real) failRuns++;
+    if (failRuns >= 4) {
+      if (err === 'audio-capture') return voiceFail(textOnly ? 'O microfone está ocupado por outro app. Feche os outros apps e tente de novo.' : 'Neste celular o microfone não consegue ouvir com a câmera ligada. Teste o modo voz em "Só texto" ou use a rolagem por velocidade.');
+      if (err === 'service-not-allowed' || err === 'language-not-supported') return voiceFail('O reconhecimento de voz do celular está desligado. No Android, instale/atualize o app Google e tente de novo.');
+      return voiceFail('O modo voz não funcionou neste celular (' + err + '). Use a rolagem por velocidade.');
+    }
+    setTimeout(() => { if (listening && !recog) runRecog(); }, real ? 500 : 120);
+  };
   recog = r;
   // Navegadores novos aceitam ouvir o mesmo microfone da gravação; os outros ignoram o parâmetro.
-  const track = stream && stream.getAudioTracks()[0];
-  try { if (track && track.readyState === 'live') r.start(track); else r.start(); }
-  catch (e) { try { r.start(); } catch (e2) { stopListening(); } }
+  const track = useTrack && stream && stream.getAudioTracks()[0];
+  try {
+    if (track && track.readyState === 'live') { usedTrack = true; r.start(track); }
+    else r.start();
+  } catch (e) {
+    usedTrack = false;
+    try { r.start(); } catch (e2) { voiceFail('Não foi possível ligar o modo voz neste celular.'); }
+  }
 }
 if (SR) { $('#bVoice').hidden = false; $('#followSeg').hidden = false; }
 else S.follow = 'auto';
