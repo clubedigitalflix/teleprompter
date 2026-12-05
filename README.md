@@ -10,7 +10,7 @@ o texto fica salvo no próprio aparelho e o vídeo é gravado localmente.
 
 - Vários roteiros salvos (abas), com contagem de palavras e tempo estimado de fala
 - Texto rolando por cima da câmera, logo abaixo da lente, começando na 2ª linha do topo (o espaço inicial pode ser mudado nos Ajustes)
-- **Texto que acompanha a voz:** o app ouve a pessoa e o texto sobe no ritmo da fala (a linha lida fica na 1ª linha do topo, colada na câmera, e ao terminar um parágrafo o próximo já sobe, parando 1 linha abaixo do topo); as palavras já ditas ficam apagadas. Precisa de internet. Botão "Voz" na tela da câmera. No Android com a câmera ligada o Chrome não consegue reconhecer a fala e gravar ao mesmo tempo, então ali o texto anda enquanto a pessoa fala e para quando ela para (ritmo ajustável em − Vel +)
+- **Texto que acompanha a voz:** o app ouve a pessoa e o texto sobe no ritmo da fala (a linha lida fica na 1ª linha do topo, colada na câmera, e ao terminar um parágrafo o próximo já sobe, parando 1 linha abaixo do topo); as palavras já ditas ficam apagadas. Precisa de internet. Botão "Voz" na tela da câmera. No Android com a câmera ligada o Chrome não consegue reconhecer a fala e gravar ao mesmo tempo, então ali o texto anda enquanto a pessoa fala e para quando ela para (ritmo ajustável em − Vel +; a linha lida fica na 2ª linha do topo)
 - Toque no texto para pausar/continuar; arraste para voltar ou avançar
 - Botões rápidos de velocidade e tamanho de letra durante a leitura
 - Ajustes: velocidade, letra, espaço entre linhas, escurecimento do fundo, altura da área do texto,
@@ -42,7 +42,7 @@ o texto fica salvo no próprio aparelho e o vídeo é gravado localmente.
 
 A câmera só funciona em `https://` — o GitHub Pages já entrega assim.
 
-Ao publicar mudanças, aumente a versão em `sw.js` (`teleprompter-v17` → `v18`, e assim por diante) para os
+Ao publicar mudanças, aumente a versão em `sw.js` (`teleprompter-v18` → `v19`, e assim por diante) para os
 celulares pegarem a versão nova.
 
 ## Arquivos

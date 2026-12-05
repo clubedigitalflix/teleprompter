@@ -95,6 +95,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .w{transition:opacity .35s}
 .w.said{opacity:.35}
 .voice .cue{top:calc(6px + var(--font) * var(--lh) * .5 - 7px)}
+.voice.vad .cue{top:calc(6px + var(--font) * var(--lh) * 1.5 - 7px)}
 .pill.tog{gap:6px;height:42px;padding:0 14px 0 12px;font-size:14px;font-weight:600;color:#fff}
 .pill.tog svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .pill.tog[aria-pressed=true]{background:var(--accent);color:#06201c;border-color:var(--accent)}
@@ -200,7 +201,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
     <button id="go" class="btn main">Abrir câmera</button>
   </div>
   <p class="note">O texto aparece só na sua tela. Ele não sai no vídeo.</p>
-  <p class="ver">Versão 17</p>
+  <p class="ver">Versão 18</p>
 </section>
 
 <!-- ===== Tela 2: teleprompter ===== -->
@@ -510,7 +511,8 @@ function moveTo(i) {
   // (o parágrafo novo para 1 linha abaixo do topo, para não ficar escondido atrás do relógio)
   const jump = words[i].paraEnd && words[i + 1];
   const anchor = jump ? words[i + 1] : words[i];
-  voiceTarget = Math.max(0, Math.min(maxOff(), anchor.el.offsetTop - lineH() * (jump ? PARA_LINES : READ_LINES)));
+  // no Android (texto pelo volume da voz) tudo fica 1 linha mais abaixo, para a frase não fugir antes de ser lida
+  voiceTarget = Math.max(0, Math.min(maxOff(), anchor.el.offsetTop - lineH() * ((jump ? PARA_LINES : READ_LINES) + vadLines())));
   if (!vraf) { vlast = performance.now(); vraf = requestAnimationFrame(vframe); }
 }
 function vframe(t) { // desliza suave até a linha certa
@@ -522,7 +524,7 @@ function vframe(t) { // desliza suave até a linha certa
   vraf = requestAnimationFrame(vframe);
 }
 function cursorFromOff() { // depois de arrastar o texto com o dedo
-  const y = off + lineH() * READ_LINES;
+  const y = off + lineH() * (READ_LINES + vadLines());
   let i = 0; while (i < words.length && words[i].el.offsetTop < y - 2) i++;
   cursor = i - 1; markSaid(cursor); voiceTarget = off;
 }
@@ -565,7 +567,9 @@ function getAudioCtx() {
 }
 // o áudio só pode ser ligado com um toque na tela: prepara já no primeiro toque
 if (isAndroid) addEventListener('pointerdown', () => { if (!audioCtx || audioCtx.state === 'suspended') getAudioCtx(); }, true);
-const vadWps = () => 1.5 + S.speed * 0.25; // palavras por segundo (Vel 5 ≈ 2,75)
+const vadWps = () => 1.2 + S.speed * 0.2; // palavras por segundo (Vel 5 ≈ 2,2)
+const VAD_LINES = 1; // Android: linha lida na 2ª linha do topo (1 abaixo do iPhone)
+function vadLines() { return vad ? VAD_LINES : 0; }
 function startVad() {
   stopVad();
   const ctx = getAudioCtx(), track = stream && stream.getAudioTracks()[0];
@@ -575,6 +579,7 @@ function startVad() {
   const an = ctx.createAnalyser(); an.fftSize = 1024; src.connect(an);
   const buf = new Float32Array(an.fftSize);
   const v = vad = { src, an, floor: 0, lastVoice: -1e9, pos: cursor + 1, t: performance.now(), timer: 0 };
+  el.prompter.classList.add('vad');
   v.timer = setInterval(() => {
     if (vad !== v) return;
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
@@ -588,7 +593,7 @@ function startVad() {
     if (rms < v.floor) v.floor = Math.max(0.0005, v.floor * 0.7 + rms * 0.3);
     else v.floor += (rms - v.floor) * (speaking ? 0.002 : 0.05);
     if (speaking) v.lastVoice = now;
-    if (now - v.lastVoice < 400 && words.length) { // falando (com uma pequena folga entre palavras)
+    if (now - v.lastVoice < 300 && words.length) { // falando (com uma pequena folga entre palavras)
       if (v.pos < cursor + 1) v.pos = cursor + 1; // se a pessoa arrastou o texto
       v.pos += vadWps() * dt;
       const i = Math.min(words.length - 1, Math.floor(v.pos) - 1);
@@ -602,6 +607,7 @@ function stopVad() {
   clearInterval(vad.timer);
   try { vad.src.disconnect(); } catch (e) {}
   vad = null;
+  el.prompter.classList.remove('vad');
 }
 function runRecog() {
   const r = new SR();
