@@ -85,13 +85,23 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 #camc.mirror{transform:scaleX(-1)}
 .cropping #camc{display:block}
 /* janela de baixo: o vídeo deitado (16:9) que está sendo gravado */
-#hbox{position:absolute;left:12px;right:12px;bottom:calc(var(--sb) + 206px);aspect-ratio:16/9;border-radius:14px;overflow:hidden;border:2px solid rgba(255,255,255,.85);box-shadow:0 4px 20px rgba(0,0,0,.5);background:#000;display:none;pointer-events:none;max-width:520px;margin:0 auto}
+#hbox{position:absolute;left:12px;right:12px;bottom:calc(var(--sb) + 206px);aspect-ratio:16/9;border-radius:14px;overflow:hidden;border:2px solid #fff;box-shadow:0 0 0 1px rgba(255,255,255,.35),0 0 24px 5px rgba(255,255,255,.45),0 6px 24px rgba(0,0,0,.5);background:#000;display:none;pointer-events:none;max-width:520px;margin:0 auto}
+/* no "Os dois" o cronômetro fica dentro da janelinha deitada (assim nada muda de lugar ao começar a gravar) */
+#hbox #timer{position:absolute;right:8px;top:6px;padding:2px 10px;font-size:12px;gap:6px;background:rgba(0,0,0,.55)}
+#hbox #timer i{width:8px;height:8px}
 #hbox canvas{width:100%;height:100%;display:block}
 #hbox canvas.mirror{transform:scaleX(-1)}
-#hbox span{position:absolute;left:8px;top:6px;font-size:12px;font-weight:600;background:rgba(0,0,0,.55);padding:2px 8px;border-radius:999px}
+#hbox>span{position:absolute;left:8px;top:6px;font-size:12px;font-weight:600;background:rgba(0,0,0,.55);padding:2px 8px;border-radius:999px}
 .hcrop #hbox{display:block}
 .hcrop:not(.cropping) #cam{filter:brightness(.45)}
 .textonly #hbox{display:none}
+/* "Os dois": a imagem em pé vira uma janelinha 9:16 em cima, e a deitada fica embaixo (mostra os dois vídeos ao mesmo tempo) */
+#vbox{position:absolute;display:none;pointer-events:none;border-radius:14px;border:2px solid #fff;box-shadow:0 0 0 1px rgba(255,255,255,.35),0 0 24px 5px rgba(255,255,255,.45)}
+#vbox>span{position:absolute;left:8px;bottom:6px;font-size:12px;font-weight:600;background:rgba(0,0,0,.55);padding:2px 8px;border-radius:999px}
+.both #cam,.both #camc,.both #vbox{inset:auto;top:calc(var(--st) + 10px);left:50%;width:var(--vw,56vw);height:var(--vh,56dvh);margin-left:calc(var(--vw,56vw) / -2);border-radius:14px}
+.both #vbox{display:block}
+.both #cam{filter:none}
+.textonly #vbox{display:none}
 .caminfo{margin:0;padding:8px 0 4px;font-size:12px;color:var(--mute)}
 .rsel{display:flex;gap:8px;justify-content:center}
 .rsel[hidden]{display:none}
@@ -220,13 +230,14 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   </div>
   <button id="goFloat" class="btn ghost" style="width:100%" hidden>Janela flutuante (por cima do Instagram)</button>
   <p class="note">O texto aparece só na sua tela. Ele não sai no vídeo.</p>
-  <p class="ver">Versão 32</p>
+  <p class="ver">Versão 33</p>
 </section>
 
 <!-- ===== Tela 2: teleprompter ===== -->
 <section id="prompter" class="screen" data-rec="idle" hidden>
   <video id="cam" autoplay muted playsinline></video>
   <canvas id="camc" aria-hidden="true"></canvas>
+  <div id="vbox" aria-hidden="true"><span>Em pé 9:16</span></div>
   <div id="hbox" aria-hidden="true"><canvas id="camh"></canvas><span>Deitado 16:9</span></div>
   <div id="panel" aria-label="Texto. Toque para pausar ou continuar, arraste para mover.">
     <div id="vp"><div id="scroller"></div></div>
@@ -713,8 +724,32 @@ function camError(k) { if (framed && k !== 'busy') k = 'framed'; const [h, p] = 
 let crop = null;
 function stopCrop() {
   if (crop) { cancelAnimationFrame(crop.raf); for (const p of [crop.v, crop.h]) if (p) for (const t of p.out.getVideoTracks()) t.stop(); crop = null; }
-  el.prompter.classList.remove('cropping', 'hcrop');
+  el.prompter.classList.remove('cropping', 'hcrop', 'both');
+  placeH();
 }
+// "Os dois": a janelinha do vídeo deitado fica logo acima dos botões (o mais baixo possível em cada celular)
+const hboxEl = $('#hbox'), vboxEl = $('#vbox'), pillsEl = $('#prompter .pills');
+function placeH() {
+  if (!el.prompter.classList.contains('hcrop')) {
+    if (el.timer.parentNode === hboxEl) pillsEl.before(el.timer);
+    hboxEl.style.bottom = '';
+    return;
+  }
+  if (el.timer.parentNode !== hboxEl) hboxEl.appendChild(el.timer);
+  const gap = el.prompter.getBoundingClientRect().bottom - pillsEl.getBoundingClientRect().top;
+  if (gap > 0) hboxEl.style.bottom = (gap + 12) + 'px';
+  // "Os dois": a janelinha em pé ocupa o espaço que sobra acima da deitada, sempre em 9:16
+  if (el.prompter.classList.contains('both')) {
+    const P = el.prompter.getBoundingClientRect();
+    const top = vboxEl.getBoundingClientRect().top - P.top, hTop = hboxEl.getBoundingClientRect().top - P.top;
+    let h = Math.max(120, hTop - top - 22), w = h * 9 / 16;
+    if (w > P.width - 24) { w = P.width - 24; h = w * 16 / 9; }
+    el.prompter.style.setProperty('--vw', Math.round(w) + 'px');
+    el.prompter.style.setProperty('--vh', Math.round(h) + 'px');
+  }
+}
+window.addEventListener('resize', placeH);
+if (window.ResizeObserver) new ResizeObserver(placeH).observe($('#dock'));
 // retângulo do recorte no centro da imagem; bias = onde fica o recorte na vertical (0 topo, .5 centro)
 function cropRect(vw, vh, target, bias) {
   let cw = vw, ch = vh;
@@ -742,6 +777,8 @@ function setupCrop() {
   draw();
   if (me.v) el.prompter.classList.add('cropping');
   if (me.h) el.prompter.classList.add('hcrop');
+  if (me.h && f === 'both') el.prompter.classList.add('both');
+  placeH();
   showCamInfo();
 }
 // o que vai ser gravado: 1 ou 2 vídeos (cada um com o áudio da câmera)
