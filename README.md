@@ -42,7 +42,7 @@ o texto fica salvo no próprio aparelho e o vídeo é gravado localmente.
 
 A câmera só funciona em `https://` — o GitHub Pages já entrega assim.
 
-Ao publicar mudanças, aumente a versão em `sw.js` (`teleprompter-v33` → `v34`, e assim por diante) para os
+Ao publicar mudanças, aumente a versão em `sw.js` (`teleprompter-v34` → `v35`, e assim por diante) para os
 celulares pegarem a versão nova.
 
 ## Arquivos

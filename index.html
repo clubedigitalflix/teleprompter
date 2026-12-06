@@ -93,7 +93,8 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 #hbox canvas.mirror{transform:scaleX(-1)}
 #hbox>span{position:absolute;left:8px;top:6px;font-size:12px;font-weight:600;background:rgba(0,0,0,.55);padding:2px 8px;border-radius:999px}
 .hcrop #hbox{display:block}
-.hcrop:not(.cropping) #cam{filter:brightness(.45)}
+/* só "Deitado": aparece só a janela deitada; a câmera inteira fica invisível no fundo (continua ligada, é dela que sai o vídeo) */
+.hcrop:not(.both) #cam{opacity:0}
 .textonly #hbox{display:none}
 /* "Os dois": a imagem em pé vira uma janelinha 9:16 em cima, e a deitada fica embaixo (mostra os dois vídeos ao mesmo tempo) */
 #vbox{position:absolute;display:none;pointer-events:none;border-radius:14px;border:2px solid #fff;box-shadow:0 0 0 1px rgba(255,255,255,.35),0 0 24px 5px rgba(255,255,255,.45)}
@@ -230,7 +231,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   </div>
   <button id="goFloat" class="btn ghost" style="width:100%" hidden>Janela flutuante (por cima do Instagram)</button>
   <p class="note">O texto aparece só na sua tela. Ele não sai no vídeo.</p>
-  <p class="ver">Versão 33</p>
+  <p class="ver">Versão 34</p>
 </section>
 
 <!-- ===== Tela 2: teleprompter ===== -->
