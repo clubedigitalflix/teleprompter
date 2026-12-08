@@ -231,7 +231,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   </div>
   <button id="goFloat" class="btn ghost" style="width:100%" hidden>Janela flutuante (por cima do Instagram)</button>
   <p class="note">O texto aparece só na sua tela. Ele não sai no vídeo.</p>
-  <p class="ver">Versão 37</p>
+  <p class="ver">Versão 38</p>
 </section>
 
 <!-- ===== Tela 2: teleprompter ===== -->
@@ -333,9 +333,10 @@ const fmt = s => { s = Math.max(0, Math.floor(s)); return pad(Math.floor(s / 60)
 function show(id) { for (const s of ['gate', 'setup', 'prompter', 'review']) el[s].hidden = s !== id; }
 let toastT = 0;
 function toast(msg, ms = 3000) { el.toast.textContent = msg; el.toast.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.toast.classList.remove('on'), ms); }
-function ask(msg, yes = 'Descartar') {
+function ask(msg, yes = 'Descartar', no = 'Cancelar', safe = false) {
   return new Promise(res => {
-    const m = $('#modal'); $('#mMsg').textContent = msg; $('#mYes').textContent = yes; m.hidden = false;
+    const m = $('#modal'); $('#mMsg').textContent = msg; $('#mYes').textContent = yes; $('#mNo').textContent = no; m.hidden = false;
+    $('#mYes').className = safe ? 'btn main' : 'btn danger';
     const done = v => { m.hidden = true; $('#mYes').onclick = $('#mNo').onclick = null; res(v); };
     $('#mYes').onclick = () => done(true); $('#mNo').onclick = () => done(false);
   });
@@ -916,6 +917,65 @@ document.addEventListener('click', function firstTap(e) {
 }, true);
 document.addEventListener('fullscreenchange', updateFs);
 
+/* ================= cofre da gravação =================
+   Cada pedaço do vídeo (1 por segundo) vai direto para o armazenamento do aparelho (IndexedDB),
+   em vez de ficar acumulando na memória. Assim um vídeo longo não estoura a memória do iPhone
+   e, se o navegador fechar no meio, a gravação é recuperada quando o app abrir de novo.
+   Se o armazenamento falhar (modo anônimo, sem espaço…), o pedaço fica na memória como antes. */
+const vault = (() => {
+  let dbp = null;
+  const db = () => dbp || (dbp = new Promise((res, rej) => {
+    if (!window.indexedDB) return rej(new Error('sem IndexedDB'));
+    const r = indexedDB.open('tpx-rec', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('takes', { keyPath: 'id' }); r.result.createObjectStore('chunks', { keyPath: ['take', 'seq'] }); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error('bloqueado'));
+  }).catch(e => { dbp = null; throw e; }));
+  const done = tx => new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error || new Error('abort')); });
+  const range = id => IDBKeyRange.bound([id, 0], [id, Infinity]);
+  function open(group, kind, type) {
+    const take = { id: group + '-' + kind, meta: { id: group + '-' + kind, group, kind, type, t0: Date.now(), last: Date.now(), saved: false }, seq: 0, ok: true, mem: [], chain: null };
+    take.chain = db().then(d => { const tx = d.transaction('takes', 'readwrite'); tx.objectStore('takes').put(take.meta); return done(tx); }).catch(() => { take.ok = false; });
+    return take;
+  }
+  function put(take, blob) {
+    const seq = take.seq++;
+    take.chain = take.chain.then(async () => {
+      if (!take.ok) { take.mem.push({ seq, blob }); return; }
+      try {
+        const d = await db(), tx = d.transaction(['chunks', 'takes'], 'readwrite');
+        take.meta.last = Date.now();
+        tx.objectStore('chunks').put({ take: take.id, seq, blob }); tx.objectStore('takes').put(take.meta);
+        await done(tx);
+      } catch (e) { take.ok = false; take.mem.push({ seq, blob }); }
+    });
+  }
+  async function read(take) {
+    await take.chain;
+    let rows = [];
+    try {
+      const d = await db(), tx = d.transaction('chunks', 'readonly');
+      rows = await new Promise((res, rej) => { const q = tx.objectStore('chunks').getAll(range(take.id)); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    } catch (e) {}
+    return rows.concat(take.mem).sort((a, b) => a.seq - b.seq).map(r => r.blob);
+  }
+  async function takes() {
+    const d = await db(), tx = d.transaction('takes', 'readonly');
+    return new Promise((res, rej) => { const q = tx.objectStore('takes').getAll(); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+  }
+  async function mark(group) { // vídeo salvo: na próxima abertura é apagado sem perguntar
+    try { const d = await db(), list = await takes(), tx = d.transaction('takes', 'readwrite'), st = tx.objectStore('takes');
+      for (const t of list) if (t.group === group) st.put({ ...t, saved: true });
+      await done(tx); } catch (e) {}
+  }
+  async function drop(group) {
+    try { const d = await db(), list = (await takes()).filter(t => t.group === group);
+      const tx = d.transaction(['chunks', 'takes'], 'readwrite');
+      for (const t of list) { tx.objectStore('chunks').delete(range(t.id)); tx.objectStore('takes').delete(t.id); }
+      await done(tx); } catch (e) {}
+  }
+  return { open, put, read, takes, mark, drop };
+})();
+
 /* ================= gravação ================= */
 const TYPES = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs="avc1.640028,mp4a.40.2"', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
 function pickType() { if (!window.MediaRecorder) return null; for (const t of TYPES) { try { if (MediaRecorder.isTypeSupported(t)) return t; } catch (e) {} } return ''; }
@@ -949,19 +1009,21 @@ function startRec() {
   const type = pickType(), o = { videoBitsPerSecond: 8e6, audioBitsPerSecond: 128000 };
   if (type) o.mimeType = type;
   recs = [];
+  const group = Date.now();
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (e) {}
   for (const s of recSources()) {
     let r = null;
     try { r = new MediaRecorder(s.stream, o); } catch (e) { try { r = new MediaRecorder(s.stream); } catch (e2) {} }
     if (!r) { for (const t of s.extra) t.stop(); continue; }
-    const it = { kind: s.kind, rec: r, chunks: [], extra: s.extra };
-    r.ondataavailable = e => { if (e.data && e.data.size) it.chunks.push(e.data); };
+    const it = { kind: s.kind, rec: r, extra: s.extra, take: vault.open(group, s.kind, r.mimeType || type || '') };
+    r.ondataavailable = e => { if (e.data && e.data.size) vault.put(it.take, e.data); };
     recs.push(it);
   }
   if (!recs.length) { setRecUI('idle'); toast('Não foi possível gravar neste navegador.'); return; }
   try { for (const it of recs) it.rec.start(1000); }
   catch (e) {
     for (const it of recs) { try { it.rec.stop(); } catch (x) {} for (const t of it.extra) t.stop(); }
-    recs = []; setRecUI('idle'); toast('Não foi possível começar a gravar.'); return;
+    vault.drop(group); recs = []; setRecUI('idle'); toast('Não foi possível começar a gravar.'); return;
   }
   t0 = performance.now(); setRecUI('recording'); $('#tTime').textContent = '00:00';
   tick = setInterval(() => { $('#tTime').textContent = fmt((performance.now() - t0) / 1000); }, 250);
@@ -978,14 +1040,15 @@ function stopRec() {
   Promise.all(done).then(() => finishRec(items));
 }
 const shareOK = () => { try { return !!(clips.length && navigator.canShare && navigator.share && navigator.canShare({ files: clips.map(c => c.file) })); } catch (e) { return false; } };
-async function finishRec(items) {
+let recGroup = null; // gravação que está na tela de revisão (no cofre)
+async function finishRec(items, when) {
   recs = [];
-  const d = new Date(), base = `video-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}h${pad(d.getMinutes())}`;
+  const d = new Date(when || Date.now()), base = `video-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}h${pad(d.getMinutes())}`;
   const out = [];
   for (const it of items) {
     for (const t of it.extra) t.stop();
-    const type = ((it.rec && it.rec.mimeType) || pickType() || 'video/mp4').split(';')[0];
-    let blob = new Blob(it.chunks, { type }); it.chunks = [];
+    const type = ((it.rec && it.rec.mimeType) || it.take.meta.type || pickType() || 'video/mp4').split(';')[0];
+    let blob = new Blob(await vault.read(it.take), { type });
     if (!blob.size) continue;
     // MP4 do iPhone/Chrome sai "fragmentado" e trava em editores (CapCut etc.): reorganiza para MP4 padrão
     if (/mp4/.test(type) && window.mp4fix) { toast('Preparando o vídeo…', 1500); blob = await mp4fix.fixMp4(blob); }
@@ -994,8 +1057,10 @@ async function finishRec(items) {
     const name = `${base}${tag}.${ext}`;
     out.push({ kind: it.kind, url: URL.createObjectURL(blob), file: new File([blob], name, { type }), name, size: blob.size, ext });
   }
-  if (!out.length) { toast('Nada foi gravado. Tente de novo.'); return; }
+  if (!out.length) { if (items[0]) vault.drop(items[0].take.meta.group); toast('Nada foi gravado. Tente de novo.'); return; }
   for (const c of clips) URL.revokeObjectURL(c.url);
+  if (recGroup && recGroup !== items[0].take.meta.group) vault.drop(recGroup);
+  recGroup = items[0].take.meta.group;
   clips = out; clipsSaved = false;
   $('#rSel').hidden = clips.length < 2;
   showClip(0);
@@ -1019,10 +1084,10 @@ async function download() {
     document.body.appendChild(a); a.click(); a.remove();
     if (i < clips.length - 1) await sleep(800); // um de cada vez, para o navegador não bloquear
   }
-  clipsSaved = true; toast(clips.length > 1 ? 'Download dos 2 vídeos iniciado.' : 'Download iniciado.');
+  clipsSaved = true; vault.mark(recGroup); toast(clips.length > 1 ? 'Download dos 2 vídeos iniciado.' : 'Download iniciado.');
 }
 async function share() {
-  try { await navigator.share({ files: clips.map(c => c.file) }); clipsSaved = true; }
+  try { await navigator.share({ files: clips.map(c => c.file) }); clipsSaved = true; vault.mark(recGroup); }
   catch (e) { if (e.name !== 'AbortError') download(); }
 }
 el.bRec.onclick = onRec;
@@ -1059,8 +1124,32 @@ $('#goFloat').onclick = () => {
 };
 $('#bEdit').onclick = () => { if (recState !== 'idle') { toast('Pare a gravação antes de editar o texto.'); return; } toSetup(); };
 $('#errBack').onclick = toSetup;
-$('#bAgain').onclick = async () => { if (clips.length && !clipsSaved && !(await ask(clips.length > 1 ? 'Descartar os 2 vídeos e gravar de novo?' : 'Descartar este vídeo e gravar de novo?'))) return; toPrompter(true); };
-$('#bText').onclick = async () => { if (clips.length && !clipsSaved && !(await ask(clips.length > 1 ? 'Descartar os 2 vídeos e voltar ao texto?' : 'Descartar este vídeo e voltar ao texto?'))) return; el.play.pause(); toSetup(); };
+$('#bAgain').onclick = async () => { if (clips.length && !clipsSaved && !(await ask(clips.length > 1 ? 'Descartar os 2 vídeos e gravar de novo?' : 'Descartar este vídeo e gravar de novo?'))) return; leaveReview(); toPrompter(true); };
+$('#bText').onclick = async () => { if (clips.length && !clipsSaved && !(await ask(clips.length > 1 ? 'Descartar os 2 vídeos e voltar ao texto?' : 'Descartar este vídeo e voltar ao texto?'))) return; el.play.pause(); leaveReview(); toSetup(); };
+function leaveReview() { if (recGroup) { vault.drop(recGroup); recGroup = null; } }
+
+/* Ao abrir o app: se uma gravação ficou para trás (o navegador fechou no meio, ou o vídeo
+   não foi salvo), oferece recuperar. Vídeos já salvos e sobras com mais de 7 dias são apagados. */
+async function checkLost() {
+  let list; try { list = await vault.takes(); } catch (e) { return; }
+  const groups = new Map();
+  for (const t of list) { if (!groups.has(t.group)) groups.set(t.group, []); groups.get(t.group).push(t); }
+  let lost = null;
+  for (const [g, ts] of groups) {
+    if (ts.some(t => t.saved) || Date.now() - g > 7 * 864e5) { vault.drop(g); continue; }
+    if (!lost || g > lost[0]) lost = [g, ts];
+  }
+  if (!lost || recState !== 'idle' || el.setup.hidden) return;
+  const [g, ts] = lost, secs = Math.max(...ts.map(t => (t.last - t.t0) / 1000)), d = new Date(g);
+  if (secs < 2) { vault.drop(g); return; }
+  const when = `${pad(d.getDate())}/${pad(d.getMonth() + 1)} às ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  if (!(await ask(`Encontramos uma gravação de ${fmt(secs)} (${when}) que não chegou a ser salva. Quer recuperar?`, 'Recuperar', 'Agora não', true))) return;
+  if (recState !== 'idle') return;
+  toast('Recuperando o vídeo…', 4000);
+  dur = secs;
+  const items = ts.sort((a, b) => (a.kind === 'h') - (b.kind === 'h')).map(t => ({ kind: t.kind, rec: null, extra: [], take: { id: t.id, meta: t, seq: 0, ok: true, mem: [], chain: Promise.resolve() } }));
+  finishRec(items, g);
+}
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { if (recState === 'recording') stopRec(); else if (recState === 'countdown') cancelCd(); stopListening(); }
@@ -1153,6 +1242,7 @@ async function recheck() {
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) recheck(); });
 applyS(); loadDoc(); show(hasAccess(auth) ? 'setup' : 'gate'); updateFs(); recheck();
+if (hasAccess(auth)) setTimeout(checkLost, 600);
 })();
 </script>
 </body>
