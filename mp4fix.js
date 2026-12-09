@@ -109,7 +109,12 @@
   }
 
   /* ---------- conversão ---------- */
-  function remux(u8) {
+  /* src (opcional): usado quando o vídeo NÃO está todo na memória (vídeo longo no iPhone).
+   * Aí u8 tem só os cabeçalhos (ftyp/moov/moof) emendados, src.abs diz onde cada um
+   * estava no arquivo e src.piece(pos, n) devolve um pedaço do arquivo original (Blob). */
+  function remux(u8, src) {
+    const total = src ? src.total : u8.length;
+    const piece = (pos, n) => src ? src.piece(pos, n) : u8.subarray(pos, pos + n);
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
     const top = readBoxes(u8, 0, u8.length);
     const moov = find(top, 'moov');
@@ -140,7 +145,7 @@
         const tf = dv.getUint32(p) & 0xffffff; p += 4;
         const t = tracks.get(dv.getUint32(p)); p += 4;
         if (!t) continue;
-        let base = moof.start;
+        let base = src ? src.abs.get(moof.start) : moof.start;
         if (tf & 0x1) { base = Number(dv.getBigUint64(p)); p += 8; }
         if (tf & 0x2) p += 4;
         const dDur = tf & 0x8 ? (p += 4, dv.getUint32(p - 4)) : t.def.dur;
@@ -162,7 +167,7 @@
           else if (pos === null) pos = base;
           let first = null;
           if (rf & 0x4) { first = dv.getUint32(q); q += 4; }
-          const chunk = { track: t, first: t.samples.length, count: 0, parts: [] };
+          const chunk = { track: t, first: t.samples.length, count: 0, parts: [], pos: pos, bytes: 0 };
           for (let i = 0; i < n; i++) {
             const dur = rf & 0x100 ? (q += 4, dv.getUint32(q - 4)) : dDur;
             const size = rf & 0x200 ? (q += 4, dv.getUint32(q - 4)) : dSize;
@@ -170,14 +175,15 @@
             if (i === 0 && first !== null) flags = first;
             let cto = 0;
             if (rf & 0x800) { cto = v === 0 ? dv.getUint32(q) : dv.getInt32(q); q += 4; }
-            if (pos + size > u8.length) break; // fim truncado
+            if (pos + size > total) break; // fim truncado
             if (t.startDts === null) t.startDts = t.nextDts;
             t.samples.push({ dur, size, cto, sync: !((flags >> 16) & 1) });
-            chunk.parts.push(u8.subarray(pos, pos + size));
+            chunk.bytes += size;
             chunk.count++;
             pos += size; t.nextDts += dur;
           }
-          if (chunk.count) { t.chunks.push(chunk); }
+          // as amostras de um trun ficam lado a lado no arquivo: um pedaço só
+          if (chunk.count) { chunk.parts.push(piece(chunk.pos, chunk.bytes)); t.chunks.push(chunk); }
         }
       }
     }
@@ -198,9 +204,9 @@
     // ordem dos pedaços no mdat = ordem original (áudio e vídeo intercalados)
     const order = [];
     for (const t of live) for (const c of t.chunks) order.push(c);
-    order.sort((a, b) => a.parts[0].byteOffset - b.parts[0].byteOffset);
+    order.sort((a, b) => a.pos - b.pos);
     let off = 0;
-    for (const c of order) { c.rel = off; for (const p of c.parts) off += p.length; }
+    for (const c of order) { c.rel = off; off += c.bytes; }
     const mdatSize = off;
 
     function buildMoov(mdatStart) {
@@ -268,11 +274,35 @@
     return parts;
   }
 
+  /* Lê do Blob só os cabeçalhos (ftyp/moov/moof), pulando o vídeo em si (mdat).
+   * Assim um vídeo de 15 minutos (quase 1 GB) não precisa ser carregado inteiro na memória,
+   * que é o que fazia o Safari do iPhone fechar a página em gravações longas. */
+  async function scan(blob) {
+    const N = blob.size, keep = [], abs = new Map();
+    const read = async (a, b) => new Uint8Array(await blob.slice(a, b).arrayBuffer());
+    let p = 0, m = 0;
+    while (p + 8 <= N) {
+      const h = await read(p, Math.min(N, p + 16));
+      const hv = new DataView(h.buffer, h.byteOffset, h.byteLength);
+      let size = hv.getUint32(0), hdr = 8;
+      const type = td.decode(h.subarray(4, 8));
+      if (size === 1) { if (h.length < 16) break; size = Number(hv.getBigUint64(8)); hdr = 16; }
+      else if (size === 0) size = N - p;
+      if (size < hdr || p + size > N) break; // arquivo truncado: para aqui
+      if (type !== 'mdat' && type !== 'free' && type !== 'skip') {
+        if (size > 64 * 1048576) return null; // cabeçalho gigante: não é o formato esperado
+        keep.push(await read(p, p + size)); abs.set(m, p); m += size;
+      }
+      p += size;
+    }
+    return { meta: concat(keep), total: N, abs, piece: (a, n) => blob.slice(a, a + n) };
+  }
+
   /* Recebe um Blob, devolve um Blob MP4 padrão (ou o original se não precisar/der erro). */
   async function fixMp4(blob) {
     try {
-      const u8 = new Uint8Array(await blob.arrayBuffer());
-      const parts = remux(u8);
+      const src = await scan(blob);
+      const parts = src && remux(src.meta, src);
       return parts ? new Blob(parts, { type: 'video/mp4' }) : blob;
     } catch (e) {
       console.warn('mp4fix: mantendo o arquivo original', e);
