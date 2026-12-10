@@ -50,6 +50,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .consent{display:flex;gap:12px;align-items:flex-start;font-size:14px;color:var(--ink);line-height:1.45;cursor:pointer}
 .consent input{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:var(--accent)}
 #gErr{margin:0;color:#ff8a80;font-size:14px;text-align:center;min-height:20px}
+#gErr .zapSup{display:inline-block;margin-top:10px;padding:10px 16px;border-radius:999px;background:#25d366;color:#06281a;font-weight:700;text-decoration:none}
 .ghelp{margin:0;color:var(--mute);font-size:13px;text-align:center}
 
 /* ---------- tela do roteiro ---------- */
@@ -231,7 +232,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   </div>
   <button id="goFloat" class="btn ghost" style="width:100%" hidden>Janela flutuante (por cima do Instagram)</button>
   <p class="note">O texto aparece só na sua tela. Ele não sai no vídeo.</p>
-  <p class="ver">Versão 38</p>
+  <p class="ver">Versão 39</p>
 </section>
 
 <!-- ===== Tela 2: teleprompter ===== -->
@@ -1175,7 +1176,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
 
 /* ================= entrada (e-mail da compra na Hotmart) ================= */
 // A planilha de acesso (Apps Script, arquivo planilha-acesso/Codigo.gs) recebe as compras da Hotmart
-// e responde se o e-mail está ativo. Cada e-mail pode usar no máximo 2 aparelhos.
+// e responde se o e-mail está ativo. Cada e-mail pode usar no máximo 3 aparelhos (o limite fica na planilha).
 const ACCESS_URL = 'https://script.google.com/macros/s/AKfycbwtRy6prD842eRlC2uSpCfkEASMA-O6TvcgrP2WT435h3IgaKkW6YWwwNOtZH_ShuBz/exec';
 // Quem entrou antes desta versão (WhatsApp + senha igual para todos) continua entrando.
 const LEGADO_OK = true;
@@ -1200,9 +1201,20 @@ const NO_ACCESS = {
   email: 'Digite um e-mail válido.',
   nao_encontrado: 'Não encontramos uma compra com esse e-mail. Confira se é o mesmo e-mail usado na Hotmart.',
   inativo: 'Sua assinatura não está ativa. Renove seu acesso para continuar usando o Leitura Invisível.',
-  limite: 'Este e-mail já está sendo usado em 2 aparelhos. Fale com o suporte para liberar um novo aparelho.'
+  limite: 'Este e-mail já atingiu o limite de aparelhos. Fale com o suporte no WhatsApp (21) 99972-9631 para liberar um novo aparelho.'
 };
 const gMail = $('#gMail'), gErr = $('#gErr'), gGo = $('#gGo');
+// Suporte pelo WhatsApp: no bloqueio por limite de aparelhos aparece um botão que já abre a conversa
+const ZAP_SUPORTE = '5521999729631';
+function gateErr(motivo, email) {
+  gErr.textContent = NO_ACCESS[motivo] || 'Não foi possível liberar o acesso. Tente de novo.';
+  if (motivo !== 'limite') return;
+  const a = document.createElement('a');
+  a.className = 'zapSup'; a.target = '_blank'; a.rel = 'noopener';
+  a.href = 'https://wa.me/' + ZAP_SUPORTE + '?text=' + encodeURIComponent('Olá! Meu acesso ao Leitura Invisível atingiu o limite de aparelhos. Pode liberar um novo aparelho? Meu e-mail: ' + (email || ''));
+  a.textContent = 'Chamar o suporte no WhatsApp';
+  gErr.appendChild(document.createElement('br')); gErr.appendChild(a);
+}
 let gBusy = false;
 $('#gForm').addEventListener('submit', async e => {
   e.preventDefault();
@@ -1217,7 +1229,7 @@ $('#gForm').addEventListener('submit', async e => {
     if (r && r.ok) {
       auth = { email, at: Date.now(), chk: Date.now() }; store.set('auth', auth);
       show('setup'); toast(r.nome ? `Acesso liberado! Bem-vindo(a), ${r.nome}.` : 'Acesso liberado!');
-    } else gErr.textContent = NO_ACCESS[r && r.motivo] || 'Não foi possível liberar o acesso. Tente de novo.';
+    } else gateErr(r && r.motivo, email);
   } catch (err) {
     gErr.textContent = 'Sem conexão com a internet. Confira e tente de novo.';
   }
@@ -1234,8 +1246,8 @@ async function recheck() {
     const r = await askAccess(auth.email);
     if (r && r.ok) { auth.chk = Date.now(); store.set('auth', auth); return; }
     if (r && NO_ACCESS[r.motivo] && recState === 'idle' && !el.setup.hidden) {
-      store.set('auth', null); auth = null;
-      gMail.value = ''; gErr.textContent = NO_ACCESS[r.motivo]; show('gate');
+      const em = auth.email; store.set('auth', null); auth = null;
+      gMail.value = ''; gateErr(r.motivo, em); show('gate');
     }
   } catch (e) {}
 }
